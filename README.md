@@ -1,4 +1,16 @@
+<div align="center">
+
 # Better Leveling
+
+**Server-side levels, daily challenges and cosmetics for NeoForge and Fabric.**
+
+![Minecraft versions](https://img.shields.io/badge/minecraft-1.21%20--%201.21.11-62B47A)
+![Loaders](https://img.shields.io/badge/loader-NeoForge%20%7C%20Fabric-F16436)
+![Server-side](https://img.shields.io/badge/side-server--side-4FACFE)
+[![License](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
+[![Build](https://github.com/sennecools/Better-Leveling/actions/workflows/build.yml/badge.svg)](https://github.com/sennecools/Better-Leveling/actions/workflows/build.yml)
+
+</div>
 
 Levels, XP, daily challenges and cosmetics for your Minecraft server. Players progress by playing and unlock rewards
 along the way, all through simple chest menus.

@@ -1,0 +1,13 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.betterleveling.mixin.ftbessentials",
+  "plugin": "com.betterleveling.mixin.BetterLevelingMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "HomeManagerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

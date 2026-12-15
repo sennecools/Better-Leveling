@@ -612,7 +612,7 @@ call in its own small runtime method). The `sink` argument is the runtime's `dis
 | `BlockEvent.EntityPlaceEvent` | record position in the placed-block tracker (bounded LRU, 100 000 per dimension) |
 | `LivingDeathEvent` | `MobKilled(id, category == MONSTER)` when the killer is a player, the victim is not a player and was not spawned by a spawner/trial spawner |
 
-Anti-AFK: a player is active in a second if they moved (> 0.1 block), rotated, interacted, chatted, attacked, broke
+Anti-AFK: a player is active in a second if they rotated, interacted, chatted, attacked, broke
 or placed within the last `activeTime.afkTimeoutSeconds`. Active seconds accumulate; each full
 `intervalMinutes · 60` seconds emits `ActivePlaytime(intervalMinutes)`.
 

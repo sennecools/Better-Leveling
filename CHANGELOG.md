@@ -1,0 +1,25 @@
+# Changelog
+
+## 1.0.0
+
+First release, for Minecraft 1.21.1 on NeoForge 21.1.234 or newer. Server-side only; vanilla clients can join.
+
+### Added
+
+- Levels 1–100 with star ranks, per-source and global daily XP caps, and anti-AFK and basic anti-farm checks.
+- XP from logins, active play, mining, combat and daily challenges.
+- Automatic daily challenges. The daily bonus offers up to 3 quests from your FTB Quests frontier; the first one
+  completed pays. Without an available quest you get a generic bonus. All challenges share one reroll limit.
+- Titles, badges, name gradients, trails, join, leave and death messages, and level-up effects.
+- Level milestones with cosmetics, coins, extra claim and force-loaded chunks, and homes.
+- Menus: `/level`, `/dailies`, `/wardrobe`. Admin commands: `/leveladmin` and `/betterleveling reload`.
+- JSON configuration and per-world SQLite storage.
+- Read-only API: `BetterLevelingAPI.getProgressionView(UUID)`.
+- Optional support for SimpleEconomy, FTB Quests, FTB Chunks, FTB Essentials and Cobblemon.
+
+### Known limitations
+
+- English only.
+- Join, leave and death messages appear next to the vanilla lines.
+- Default mining blocks cannot be removed individually from the XP table.
+- Chunks granted through FTB Chunks stay if Better Leveling is removed.

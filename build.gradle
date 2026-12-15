@@ -58,6 +58,7 @@ dependencies {
     }
 
     compileOnly files(simpleEconomyJar)
+    testImplementation files(simpleEconomyJar)
 
     testImplementation platform("org.junit:junit-bom:${junit_version}")
     testImplementation 'org.junit.jupiter:junit-jupiter'

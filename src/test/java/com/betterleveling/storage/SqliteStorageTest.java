@@ -22,7 +22,6 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -109,7 +108,7 @@ class SqliteStorageTest {
 
     private List<Long> appliedAt() throws SQLException {
         List<Long> out = new ArrayList<>();
-        try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + file());
+        try (Connection c = SqliteDriver.connect(file());
              Statement s = c.createStatement();
              ResultSet rs = s.executeQuery("SELECT applied_at FROM schema_migrations ORDER BY version")) {
             while (rs.next()) {
@@ -183,7 +182,7 @@ class SqliteStorageTest {
                 tx -> tx.progression().find(ALICE).map(ProgressionRecord::lastKnownName)));
         assertTrue(upgraded.shutdown(Duration.ofSeconds(5)));
 
-        try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + backup);
+        try (Connection c = SqliteDriver.connect(backup);
              Statement s = c.createStatement();
              ResultSet rs = s.executeQuery("SELECT max(version), count(*) FROM schema_migrations "
                      + "JOIN player_progression")) {
@@ -205,7 +204,7 @@ class SqliteStorageTest {
         StorageException e = assertThrows(StorageException.class, () -> open(TestClocks.fixed(), broken));
         assertEquals(StorageException.Kind.FAILED, e.kind());
         assertEquals(1, appliedAt().size());
-        try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + file());
+        try (Connection c = SqliteDriver.connect(file());
              Statement s = c.createStatement();
              ResultSet rs = s.executeQuery("SELECT count(*) FROM sqlite_master WHERE name = 'half_done'")) {
             assertTrue(rs.next());

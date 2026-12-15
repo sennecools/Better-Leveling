@@ -7,7 +7,6 @@ import com.betterleveling.core.storage.StorageState;
 import com.betterleveling.core.storage.TxWork;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.sqlite.SQLiteDataSource;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -76,10 +75,8 @@ public final class SqliteStorage implements Storage {
     }
 
     private static Sql connect(Path file, StorageSettings settings) {
-        SQLiteDataSource source = new SQLiteDataSource();
-        source.setUrl("jdbc:sqlite:" + file);
         try {
-            Connection connection = source.getConnection();
+            Connection connection = SqliteDriver.connect(file);
             connection.setAutoCommit(true);
             return new Sql(connection);
         } catch (SQLException e) {

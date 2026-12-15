@@ -10,8 +10,8 @@ owner. Section numbers are referenced from code.
 - **Loader boundary.** `net.minecraft.*`, `net.neoforged.*`, `com.mojang.*` and `org.spongepowered.*` imports are
   allowed only in `bridge`, `runtime`, `presentation`, `ui`, `command`, `integration.quests`, `integration.perks`,
   `integration.cobblemon` and `mixin`. Every other package (`api`, `core`, `config`, `storage`, `progression`,
-  `daily`, `cosmetics`, `service`, `integration.economy`) is plain Java 21 plus `org.xerial:sqlite-jdbc` (storage
-  only), `com.google.gson` (config only), `org.slf4j` (logging) and `com.simpleeconomy.api` (integration.economy
+  `daily`, `cosmetics`, `service`, `integration.economy`) is plain Java 21 plus `java.sql` with the embedded
+  `org.xerial:sqlite-jdbc` driver (storage only, loaded by `storage.SqliteDriver`), `com.google.gson` (config only), `org.slf4j` (logging) and `com.simpleeconomy.api` (integration.economy
   only), and is unit-tested without Minecraft.
 - **Optional mods are never linked.** FTB Quests, FTB Chunks, FTB Essentials and Cobblemon are reached only by
   reflection inside their `integration.*` package (or by string-targeted mixin, §10). SimpleEconomy is
@@ -433,8 +433,8 @@ public final class HomeLimitHook {
   Reading back the expected values clears the saved pair on the next sync.
 - FTB Essentials homes: `betterleveling.mixins.json` (`"required": false`, plugin
   `com.betterleveling.mixin.BetterLevelingMixinPlugin implements IMixinConfigPlugin`). The plugin applies the mixin
-  only when `dev/ftb/mods/ftbessentials/util/SavedTeleportManager$HomeManager.class` exists as a resource and the
-  loaded FTB Essentials version is in the verified range, and checks the target method by name and descriptor
+  only when FTB Essentials is loaded and `dev/ftb/mods/ftbessentials/util/SavedTeleportManager$HomeManager.class`
+  exists as a resource (no version allowlist), and checks the target method by name and descriptor
   (`getMaxSize(Lnet/minecraft/server/level/ServerPlayer;)I`). The mixin (string `targets`) injects at `RETURN`,
   cancellable, returning `original + HomeLimitHook.bonus(player.getUUID())`.
 - Tests: reflection resolver behaviour against fake classes with the same member names; plugin decisions.
@@ -685,5 +685,9 @@ connected and the menu still open before redrawing. Text uses `bridge.TextGradie
 ## 17. Build requirements (build lane, checked at fan-in)
 `neoforge.mods.toml` registers `[[mixins]] config = "betterleveling.mixins.json"`, declares `simpleeconomy`,
 `ftbquests`, `ftbchunks`, `ftbessentials`, `cobblemon` as `type = "optional"`, and the mod is server-side only
-(vanilla clients accepted). `org.xerial:sqlite-jdbc` is `jarJar` without `slf4j-api`. SimpleEconomy is `compileOnly`
+(vanilla clients accepted). `org.xerial:sqlite-jdbc` is never `jarJar`/`include`d (another mod exporting `org.sqlite`
+would clash with it as a JPMS module): the `embeddedDriver` configuration packs it as the plain resource
+`META-INF/embedded/sqlite-jdbc.jar`, which `storage.SqliteDriver` extracts (cached by SHA-256) and loads once per JVM
+in a child-first `URLClassLoader` (`org.sqlite.*` only from that jar; `java.*`, `javax.*`, `org.slf4j.*` from the
+parent), connecting through `Driver.connect`, never `DriverManager`. SimpleEconomy is `compileOnly`
 from the local jar and must not be packaged.

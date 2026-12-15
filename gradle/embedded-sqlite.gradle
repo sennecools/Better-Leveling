@@ -1,0 +1,19 @@
+// sqlite-jdbc ships as a plain resource loaded by storage.SqliteDriver, never jarJar/include (org.sqlite JPMS split-package clash).
+
+configurations {
+    embeddedDriver {
+        canBeConsumed = false
+        transitive = false
+    }
+}
+
+dependencies {
+    embeddedDriver "org.xerial:sqlite-jdbc:${sqlite_jdbc_version}"
+}
+
+tasks.named('processResources', ProcessResources) {
+    from(configurations.embeddedDriver) {
+        into 'META-INF/embedded'
+        rename { 'sqlite-jdbc.jar' }
+    }
+}

@@ -18,19 +18,16 @@ class HomesMixinGateTest {
             new HomesMixinGate.Method("onChanged", "()V")));
 
     @Test
-    void appliesToVerifiedVersions() {
-        assertTrue(HomesMixinGate.decide(Optional.of("2101.1.9"), true, REAL_METHODS).apply());
-        assertTrue(HomesMixinGate.decide(Optional.of("2101.1.10"), true, REAL_METHODS).apply());
-        assertTrue(HomesMixinGate.decide(Optional.of("2101.1.12+build.4"), true, REAL_METHODS).apply());
+    void appliesToEveryVersionWithTheVerifiedTargetShape() {
+        for (String version : List.of("2100.1.0", "2101.1.9", "2101.1.10", "2101.1.12+build.4", "2101.2.0",
+                "2104.1.0", "2111.1.1", "2111.2.0", "${file.jarVersion}")) {
+            assertTrue(HomesMixinGate.decide(Optional.of(version), true, REAL_METHODS).apply(), version);
+        }
     }
 
     @Test
-    void rejectsMissingModAndOutOfRangeVersions() {
+    void rejectsMissingMod() {
         assertFalse(HomesMixinGate.decide(Optional.empty(), true, REAL_METHODS).apply());
-        assertFalse(HomesMixinGate.decide(Optional.of("2101.1.8"), true, REAL_METHODS).apply());
-        assertFalse(HomesMixinGate.decide(Optional.of("2101.2.0"), true, REAL_METHODS).apply());
-        assertFalse(HomesMixinGate.decide(Optional.of("2100.1.10"), true, REAL_METHODS).apply());
-        assertFalse(HomesMixinGate.decide(Optional.of("${file.jarVersion}"), true, REAL_METHODS).apply());
     }
 
     @Test
@@ -42,16 +39,6 @@ class HomesMixinGateTest {
         HomesMixinGate.Decision decision = HomesMixinGate.decide(Optional.of("2101.1.10"), true, changed);
         assertFalse(decision.apply());
         assertTrue(decision.reason().contains("getMaxSize"));
-    }
-
-    @Test
-    void appliesToVerifiedVersionsOfEachMinecraftLine() {
-        assertTrue(HomesMixinGate.decide(Optional.of("2100.1.0"), true, REAL_METHODS).apply());
-        assertTrue(HomesMixinGate.decide(Optional.of("2111.1.0"), true, REAL_METHODS).apply());
-        assertTrue(HomesMixinGate.decide(Optional.of("2111.1.1"), true, REAL_METHODS).apply());
-        assertFalse(HomesMixinGate.decide(Optional.of("2100.1.1"), true, REAL_METHODS).apply());
-        assertFalse(HomesMixinGate.decide(Optional.of("2104.1.0"), true, REAL_METHODS).apply());
-        assertFalse(HomesMixinGate.decide(Optional.of("2111.2.0"), true, REAL_METHODS).apply());
     }
 
     @Test
@@ -82,13 +69,5 @@ class HomesMixinGateTest {
                 new HomesMixinGate.Call(HomesMixinGate.HOOK_OWNER, HomesMixinGate.HOOK_METHOD))));
         assertFalse(HomesMixinGate.injected(List.of(
                 new HomesMixinGate.Call("dev/ftb/mods/ftbessentials/config/PermissionBasedIntValue", "get"))));
-    }
-
-    @Test
-    void parsesAndComparesVersions() {
-        assertEquals(Optional.of(List.of(2101, 1, 10)), HomesMixinGate.parse("2101.1.10"));
-        assertEquals(Optional.empty(), HomesMixinGate.parse("abc"));
-        assertTrue(HomesMixinGate.compare(List.of(2101, 1, 10), List.of(2101, 1, 9)) > 0);
-        assertEquals(0, HomesMixinGate.compare(List.of(2101, 2), List.of(2101, 2, 0)));
     }
 }

@@ -22,7 +22,7 @@ Fabric**. Vanilla clients can join: every menu is a vanilla chest screen and cli
   - **Fabric Loader** 0.16.9 or newer, with [Fabric API](https://modrinth.com/mod/fabric-api)
 - Java 21
 
-SQLite is bundled.
+SQLite is bundled privately, so it does not clash with other mods that ship their own SQLite driver (such as GriefLogger).
 
 ### Optional mods
 
@@ -30,14 +30,15 @@ SQLite is bundled.
 |---|---|---|---|
 | [SimpleEconomy](https://github.com/sennecools/SimpleEconomy) 2.0.0+ | Coin rewards, cosmetic shop, paid rerolls | No coins, no cosmetic purchases, rerolls are free | 2.0.0 |
 | FTB Quests | Quest XP and quest bonus challenges | Generic bonus challenge | 2101.1.41 |
-| FTB Chunks | Extra claim and force-load chunks from levels | No chunk perks | 2101.1.14, 2101.1.21 |
+| FTB Chunks | Extra claim and force-load chunks from levels | No chunk perks | 2101.1.14, 2101.1.20, 2101.1.21, 2101.1.24, 2101.1.25 |
 | FTB Essentials | Extra homes from levels | No home perks | 2101.1.9, 2101.1.10 |
 | Cobblemon | Pokémon XP and challenges | Pokémon challenges are never picked | 1.7.3+1.21.1 |
 
 Install each mod's own dependencies as usual. An integration is only available if the other mod has a build for your
 loader and Minecraft version. Integrations are optional at runtime: if another version has an incompatible API, that
-integration is switched off with a warning in the log. The home perk is only enabled for FTB Essentials 2100.1.0,
-2101.1.9 or a later 2101.1.x, and 2111.1.x.
+integration is switched off with a warning in the log. Integrations are checked by the classes and method signatures
+they use, never by version number: the home perk is enabled for any FTB Essentials build whose home limit method has
+the expected shape and receives the hook.
 
 ## Setup
 

@@ -30,6 +30,16 @@ unlock rewards and cosmetics as they level up. Everything is a chest menu.
 
 On Fabric, names in chat and the tab list are not decorated, and detection of placed blocks and spawners is less exact.
 
+## Screenshots
+
+| Level menu | Level and XP |
+|:-:|:-:|
+| ![Level menu with the wardrobe entry highlighted](docs/screenshots/level-menu.png) | ![Level and total XP tooltip on the player head](docs/screenshots/level-profile.png) |
+
+| Wardrobe | Daily challenges |
+|:-:|:-:|
+| ![Wardrobe with an owned cosmetic tag](docs/screenshots/level-wardrobe.png) | ![Daily challenges with a progress and reward tooltip](docs/screenshots/level-daily-challenges.png) |
+
 ## Commands
 
 | Command | What it does |

@@ -327,27 +327,38 @@ public final class ConfiguredDailyPlanner implements core.daily.DailyPlanner {
     public ConfiguredDailyPlanner(BetterLevelingConfig config);
 }
 ```
-- Candidates: every `daily.templates` entry whose type `context.supports(type)`, plus one **quest candidate** of
-  weight `questChallengeWeight` when `context.supports(COMPLETE_QUEST)` and the weight > 0. Integration types are
-  simply absent when their mod is absent: generic templates always remain (config guarantees ≥ picks + 1).
-- `generate`: weighted draw without replacement of `picksPerDay` distinct candidates into slots `0..picks-1`; at most
-  one quest assignment per day. A quest candidate becomes `templateId "quest"`, `COMPLETE_QUEST`, `target = questId`,
-  `description = "Complete quest: " + title`, `required 1`, quest chosen uniformly from the frontier.
+- Regular candidates: every `daily.templates` entry whose type `context.supports(type)` (generic always, Cobblemon
+  types only with Cobblemon). Quests are never regular. Config guarantees ≥ picks + 1 generic templates.
+- `generate`: weighted draw without replacement of `picksPerDay` distinct regular templates into slots
+  `0..picks-1`, then the **bonus choices** (`bonus = true`) from slot `picksPerDay` on: up to
+  `ConfiguredDailyPlanner.MAX_QUEST_BONUS_CHOICES` (3) distinct frontier quests drawn uniformly without replacement,
+  when `questChallengeWeight > 0` and `context.supports(COMPLETE_QUEST)`; otherwise exactly one generic bonus
+  (weighted, a generic template not used by the day). Every generated day therefore has `bonusPurchased == true`
+  (= a bonus is present; nothing is bought). A quest becomes `templateId "quest"`, `COMPLETE_QUEST`,
+  `target = questId`, `description = "Complete quest: " + title`, `required 1`.
 - Rewards: regular `xpReward = xp.dailyChallengeXp`, `coinReward = daily.challengeCoins`; bonus
   `xpReward = xp.dailyBonusXp`, `coinReward = daily.bonusCoins`.
-- `reroll(day, slot)`: slot must be a regular, incomplete assignment (else `IllegalArgumentException`); draw one
-  candidate whose template id (and quest id) is not present in `day`; if none, any generic template different from
-  the slot's current one. `bonus(day)`: same exclusion, slot `picksPerDay`, `bonus = true`.
+- **Bonus claim**: the day's bonus is claimed once any bonus assignment is completed. Only the first completed bonus
+  pays; afterwards no other bonus assignment ever progresses or completes.
+- `reroll(day, slot)`: any incomplete slot; missing, completed, or a bonus slot after the bonus is claimed →
+  `IllegalArgumentException`. Regular slot: weighted draw of a supported template not present in `day`, else any
+  generic template different from the current one. Bonus slot (keeps `bonus = true`): a uniformly drawn frontier
+  quest not shown in `day`, else a generic template not present in `day`, else any generic template different from
+  the current one.
+- `bonus(day)`: one extra bonus choice by the bonus-slot rule at slot `max(picksPerDay, highest slot + 1)`; the
+  service no longer calls it.
 - `apply(day, event)`: for each incomplete assignment whose type is in `DailyPlanner.matchableBy(event)`:
   CRAFT_ITEM/OBTAIN_ITEM `+count` if target is `*` or equals itemId; MINE_BLOCK `+1` if `*` or blockId;
   KILL_MOB `+1` if target equals entityTypeId, or target `*` and `hostile`; ACTIVE_TIME `+minutes`;
   CATCH_POKEMON `+1` if `*` or speciesId; CATCH_TYPE `+1` if `types` contains target; DEFEAT_WILD/DEFEAT_NPC,
   EVOLVE_POKEMON, HATCH_EGG `+1`; COMPLETE_QUEST `+1` if target equals questId. Progress clamps at `required`.
+  Bonus assignments are skipped once the bonus is claimed, including later ones in the same call.
   `newlyCompleted` = assignments that became complete in this call (unpaid). No match → equal day, empty list.
 - Randomness only from the passed `RandomGenerator`; the service passes `new SplittableRandom(DailyPlanner.seed(...))`
   with the salts documented on `seed`, so results are deterministic per player/day.
-- Tests: deterministic generation, fallback with no integrations, cobblemon/quest inclusion, exclusion on reroll and
-  bonus, every matching rule, clamp, newlyCompleted only once.
+- Tests: deterministic generation, generic-only without integrations, cobblemon inclusion, up to 3 distinct quest
+  bonus choices and the generic bonus fallback, reroll exclusion and fallbacks for regular and bonus slots, every
+  matching rule, clamp, newlyCompleted only once, only the first of several completed bonuses pays.
 
 ## 9. Economy — `com.betterleveling.integration.economy` (service lane) and the coin journal
 
@@ -486,6 +497,7 @@ public final class GameplayService implements LevelingService, GameplayEventSink
   2. XP grant (§12.4) for the claim.
   3. `planner.apply(day, event)`; for each newly completed assignment: `markPaid`, XP grant with source
      `bonus ? DAILY_BONUS : DAILY_CHALLENGE` and `xpReward`, coin deposit row `CHALLENGE_REWARD` if `coinReward > 0`.
+     The planner reports at most one bonus completion per day (§8 bonus claim), so only the first bonus pays.
   4. Persist progression and the day if changed.
 - `tick()` also: every 20 ticks, if the game day changed, reload/generate today for every online player (no LOGIN
   XP) and prune; every 6000 ticks retry pending deposits.
@@ -504,11 +516,13 @@ storage failures → `UNAVAILABLE`/`FAILED`; after `stop()` → `UNAVAILABLE`.
   → `ECONOMY_UNAVAILABLE`; else withdraw flow (§9) with effect `grant(PURCHASE)` + `CosmeticUnlocked`.
 - `equip(id)`: unknown → UNKNOWN_TARGET; `!canEquip` → NOT_ELIGIBLE; already equipped → ALREADY_DONE. `unequip`,
   `setToggle` analogous. All publish `PlayerStateChanged`.
-- `rerollDaily(slot)`: player offline or no today → NOT_ELIGIBLE; slot missing/bonus → INVALID; completed →
-  NOT_ELIGIBLE; `rerollsUsed >= rerollsPerDay` → LIMIT_REACHED; price 0 or standalone → direct tx, else withdraw
-  flow. Effect: `planner.reroll` with salt `rerollsUsed + 1`, `rerollsUsed + 1`, `DailyUpdated`.
-- `purchaseBonusChallenge`: offline → NOT_ELIGIBLE; already bought → ALREADY_DONE; effect `day.with(planner.bonus(...))`
-  with salt −1.
+- `rerollDaily(slot)`: any regular or bonus slot. Player offline or no today → NOT_ELIGIBLE; slot missing → INVALID;
+  completed, or a bonus slot once a bonus of the day is completed → NOT_ELIGIBLE; `rerollsUsed >= rerollsPerDay`
+  → LIMIT_REACHED (one shared limit and `rerollPrice` for all slots); price 0 or standalone → direct tx, else
+  withdraw flow. Effect: `planner.reroll` with a fresh main-thread `DailyContext` (as on join) and salt
+  `rerollsUsed + 1`, then `rerollsUsed + 1`, `DailyUpdated`.
+- `purchaseBonusChallenge`: bonus choices are generated automatically (§8) and never bought: offline or no today →
+  NOT_ELIGIBLE, otherwise ALREADY_DONE; no coins move, `bonusPrice` is unused.
 - Admin (no caps, no permission checks here — commands check):
   `adminAddXp(xp > 0 else INVALID)` → ADMIN XP grant; `adminSetLevel(1..maxLevel else INVALID)` → level set, xp 0,
   totalXp unchanged, milestones between old and new when raised, `LevelUp` when raised; `adminGrantCosmetic` →
@@ -529,7 +543,8 @@ Pure, with `InMemoryStorage.direct(TestClocks.fixed())`, `Runnable::run`, `FakeC
 `ConfiguredCosmeticCatalog` only after fan-in (until then local fakes of the core interfaces). Cover: join creates
 player + dailies + LOGIN once per day, caps, quest uniqueness, daily payout exactly once, day rollover, milestone
 coins/cosmetics once across setlevel down/up, purchase success/insufficient/unavailable/crash recovery replay (no
-double charge), reroll/bonus limits and standalone free path, perk first contact and drift, feedback order.
+double charge), shared reroll limit on regular and bonus slots, only the first completed bonus pays, standalone free
+reroll path, perk first contact and drift, feedback order.
 
 ## 13. Runtime — `com.betterleveling.runtime` (runtime lane)
 
@@ -643,7 +658,7 @@ level 2). Console is always allowed. Commands resolve `ServerContextHolder.curre
 |---|---|
 | `/level` | overview menu |
 | `/level perks audit [player]`, `/level perks reconcile [player]` | `auditPerks` / `reconcilePerks`; other players need `perks.others` |
-| `/dailies` | dailies menu: progress, reroll, bonus purchase, track/untrack (`ChallengeTracker`) |
+| `/dailies` | dailies menu: progress, the bonus choices (first completed one pays; the rest show as closed), reroll of any incomplete slot (shared limit/price), track/untrack (`ChallengeTracker`); no bonus purchase |
 | `/wardrobe` | every catalog cosmetic: owned/locked/price, purchase, equip/unequip, toggles |
 | `/betterleveling reload` | `ServerContext.reload()` |
 | `/leveladmin addxp <player> <amount>`, `setlevel <player> <level>`, `grantcosmetic <player> <cosmeticId>`, `resetdailies <player>` | admin actions |

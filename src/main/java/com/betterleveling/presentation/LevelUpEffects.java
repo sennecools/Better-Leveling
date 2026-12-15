@@ -1,0 +1,71 @@
+package com.betterleveling.presentation;
+
+import com.betterleveling.bridge.TextGradients;
+import com.betterleveling.core.config.PresentationConfig;
+import com.betterleveling.core.cosmetic.CosmeticDefinition;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.ints.IntList;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.projectile.FireworkRocketEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.FireworkExplosion;
+import net.minecraft.world.item.component.Fireworks;
+
+import java.util.List;
+import java.util.Optional;
+
+final class LevelUpEffects {
+
+    private static final Component TITLE = TextGradients.colored("Level Up!", 0xFFAA00);
+    private static final String DEFAULT_SOUND = "minecraft:entity.player.levelup";
+    private static final byte EXPLODE_FIREWORK_EVENT = 17;
+
+    private LevelUpEffects() {
+    }
+
+    static void play(MinecraftServer server, ServerPlayer player, Component subtitle,
+                     Optional<CosmeticDefinition> effect, PresentationConfig config) {
+        if (config.levelUpTitle()) {
+            player.connection.send(new ClientboundSetTitlesAnimationPacket(10, 50, 20));
+            player.connection.send(new ClientboundSetSubtitleTextPacket(subtitle));
+            player.connection.send(new ClientboundSetTitleTextPacket(TITLE));
+        }
+        if (config.levelUpSound()) {
+            ResourceLocation id = ResourceLocation.parse(effect.map(CosmeticDefinition::resourceId)
+                    .orElse(DEFAULT_SOUND));
+            SoundEvent sound = BuiltInRegistries.SOUND_EVENT.getOptional(id)
+                    .orElseGet(() -> SoundEvent.createVariableRangeEvent(id));
+            player.playNotifySound(sound, SoundSource.PLAYERS, 1.0F, 1.0F);
+        }
+        List<Integer> colors = effect.map(CosmeticDefinition::colors).orElse(List.of());
+        if (config.levelUpFireworks() && !colors.isEmpty() && !Visibility.concealed(server, player)) {
+            burst(player, colors);
+        }
+    }
+
+    // Exploded by entity event and discarded at once, so it never deals firework damage.
+    private static void burst(ServerPlayer player, List<Integer> colors) {
+        ItemStack stack = new ItemStack(Items.FIREWORK_ROCKET);
+        stack.set(DataComponents.FIREWORKS, new Fireworks(1, List.of(new FireworkExplosion(
+                FireworkExplosion.Shape.SMALL_BALL, new IntArrayList(colors), IntList.of(), false, true))));
+        ServerLevel level = player.serverLevel();
+        FireworkRocketEntity rocket =
+                new FireworkRocketEntity(level, player.getX(), player.getY() + 2.5, player.getZ(), stack);
+        if (level.addFreshEntity(rocket)) {
+            level.broadcastEntityEvent(rocket, EXPLODE_FIREWORK_EVENT);
+            rocket.discard();
+        }
+    }
+}

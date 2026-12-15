@@ -469,4 +469,72 @@ class GameplayServiceTest {
         assertTrue(fresh.snapshot(P).orElseThrow().today().isEmpty());
         assertEquals(LocalDate.of(2026, 12, 15), TestClocks.TODAY);
     }
+
+    @Test
+    void questCompletedBeforeJoinInSameTickIsPaidOnJoin() {
+        frontier.add(new QuestRef("ABCD", "Quest", 1));
+        GameplayService service = start(new IntegrationStatus(true, false, false, false, false));
+        service.accept(new GameplayEvent.QuestCompleted(P, "ABCD", 1));
+        service.accept(new GameplayEvent.PlayerJoined(P, "Alex"));
+        assertEquals(50, ledger(service, XpSource.QUEST));
+        assertTrue(today(service).slot(3).orElseThrow().paid());
+        assertEquals(ServiceFakes.BONUS_XP, ledger(service, XpSource.DAILY_BONUS));
+        tick(service);
+        assertEquals(50, ledger(service, XpSource.QUEST));
+    }
+
+    @Test
+    void earlyQuestEventExpiresAtNextTickWithoutJoin() {
+        GameplayService service = start(STANDALONE);
+        service.accept(new GameplayEvent.QuestCompleted(P, "ABCD", 1));
+        tick(service);
+        service.accept(new GameplayEvent.PlayerJoined(P, "Alex"));
+        assertEquals(0, ledger(service, XpSource.QUEST));
+        boolean paid = storage.transactionBlocking("t", tx -> tx.questPayouts().exists(P, "ABCD"));
+        assertFalse(paid);
+    }
+
+    @Test
+    void stopFlushesBufferedEventsBeforeDisabling() {
+        GameplayService service = joined(STANDALONE);
+        feedback.clear();
+        service.accept(new GameplayEvent.BlockMined(P, "minecraft:stone"));
+        service.accept(new GameplayEvent.BlockMined(P, "minecraft:stone"));
+        service.stop();
+        long xp = storage.transactionBlocking("t", tx -> tx.progression().find(P)).orElseThrow().xp();
+        assertEquals(30, xp);
+        assertEquals(10, storage.transactionBlocking("t", tx -> tx.xpLedger().totals(P, TestClocks.TODAY))
+                .get(XpSource.MINING).xp());
+        assertTrue(feedback.all().isEmpty());
+        assertEquals(ActionResult.UNAVAILABLE, result(service.adminAddXp(P, 5)));
+    }
+
+    @Test
+    void stopWithDeferredCallbacksPersistsQueuedWorkWithoutFeedback() {
+        java.util.ArrayDeque<Runnable> callbacks = new java.util.ArrayDeque<>();
+        InMemoryStorage async = new InMemoryStorage(callbacks::add, clock);
+        GameplayService service = new GameplayService(async, Runnable::run, clock, rules,
+                new ServicePorts(coins, feedback, chunks, p -> List.of(), ALL));
+        service.start();
+        service.accept(new GameplayEvent.PlayerJoined(P, "Alex"));
+        drain(callbacks);
+        feedback.clear();
+        for (int i = 0; i < 3; i++) {
+            service.accept(new GameplayEvent.BlockMined(P, "minecraft:stone"));
+        }
+        service.stop();
+        drain(callbacks);
+        DailyDay day = async.transactionBlocking("t", tx -> tx.dailies().find(P, TestClocks.TODAY)).orElseThrow();
+        assertTrue(day.slot(0).orElseThrow().paid());
+        assertEquals(CoinTxStatus.PENDING, async.transactionBlocking("t", tx -> tx.coinTransactions()
+                .find(CoinKeys.challenge(P, TestClocks.TODAY, 0))).orElseThrow().status());
+        assertTrue(feedback.all().isEmpty());
+        assertTrue(coins.calls().isEmpty());
+    }
+
+    private static void drain(java.util.ArrayDeque<Runnable> callbacks) {
+        while (!callbacks.isEmpty()) {
+            callbacks.poll().run();
+        }
+    }
 }

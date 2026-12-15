@@ -72,11 +72,16 @@ public final class GameplayService implements LevelingService, GameplayEventSink
     private final Set<UUID> online = ConcurrentHashMap.newKeySet();
     private final Set<String> coinsInFlight = ConcurrentHashMap.newKeySet();
     private final Map<UUID, List<GameplayEvent>> buffers = new LinkedHashMap<>();
+    private final Map<UUID, List<EarlyEvent>> early = new LinkedHashMap<>();
     private volatile RuleSet rules;
     private volatile ServiceState state = ServiceState.EMPTY;
     private volatile boolean started;
     private volatile boolean stopped;
     private LocalDate currentDay;
+    private long lastTick;
+
+    private record EarlyEvent(GameplayEvent.QuestCompleted event, long arrivedTick) {
+    }
 
     private record Outcome(ActionResult result, PlayerWork.Commit commit) {
     }
@@ -128,6 +133,11 @@ public final class GameplayService implements LevelingService, GameplayEventSink
         if (!active()) {
             return;
         }
+        early.values().removeIf(list -> {
+            list.removeIf(e -> e.arrivedTick() < serverTick);
+            return list.isEmpty();
+        });
+        lastTick = serverTick;
         if (serverTick % DAY_CHECK_TICKS == 0) {
             checkDay();
         }
@@ -150,9 +160,16 @@ public final class GameplayService implements LevelingService, GameplayEventSink
         }
     }
 
+    /** Buffered events are still committed (queued before storage shutdown drains); no feedback or port calls. */
     public void stop() {
+        if (stopped) {
+            return;
+        }
         stopped = true;
-        buffers.clear();
+        early.clear();
+        if (started) {
+            flush();
+        }
     }
 
     // reads
@@ -194,10 +211,14 @@ public final class GameplayService implements LevelingService, GameplayEventSink
         RuleSet ruleSet = rules;
         LocalDate today = today();
         boolean economy = economy();
+        List<GameplayEvent.QuestCompleted> quests = early.getOrDefault(player, List.of()).stream()
+                .map(EarlyEvent::event).toList();
+        early.remove(player);
         storage.transaction("join", tx -> {
             PlayerWork work = PlayerWork.join(tx, ruleSet, economy, today, player, event.name());
             work.ensureDay(context);
             ruleSet.progression().claimFor(event).ifPresent(work::grant);
+            quests.forEach(work::process);
             PlayerWork.Commit commit = commit(tx, work);
             List<CoinTransaction> pending = !economy ? List.of() : tx.coinTransactions().pending().stream()
                     .filter(t -> t.player().equals(player) && t.direction() == CoinDirection.DEPOSIT)
@@ -226,6 +247,9 @@ public final class GameplayService implements LevelingService, GameplayEventSink
     private void buffer(GameplayEvent event) {
         UUID player = event.player();
         if (!online.contains(player)) {
+            if (event instanceof GameplayEvent.QuestCompleted quest) {
+                early.computeIfAbsent(player, p -> new ArrayList<>()).add(new EarlyEvent(quest, lastTick));
+            }
             return;
         }
         if (rules.progression().claimFor(event).isEmpty() && !matchesToday(player, event)) {

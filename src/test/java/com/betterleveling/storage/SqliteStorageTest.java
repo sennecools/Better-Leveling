@@ -6,6 +6,9 @@ import com.betterleveling.core.cosmetic.OwnedCosmetic;
 import com.betterleveling.core.daily.ChallengeType;
 import com.betterleveling.core.daily.DailyAssignment;
 import com.betterleveling.core.daily.DailyDay;
+import com.betterleveling.core.perk.ChunkExtras;
+import com.betterleveling.core.perk.PerkGrantRecord;
+import com.betterleveling.core.perk.PerkTargets;
 import com.betterleveling.core.progression.ProgressionRecord;
 import com.betterleveling.core.progression.SourceTotal;
 import com.betterleveling.core.progression.XpSource;
@@ -407,6 +410,28 @@ class SqliteStorageTest {
         assertEquals(3, read.assignments().stream().filter(DailyAssignment::bonus).count());
         assertEquals("0A1B2C40", read.slot(4).orElseThrow().target());
         assertNotEquals(day, read);
+    }
+
+    @Test
+    void perkGrantPreWriteRoundTripsAndClears() {
+        SqliteStorage storage = open();
+        createAlice(storage);
+        PerkGrantRecord pending = new PerkGrantRecord(ALICE, new ChunkExtras(10, 1), new PerkTargets(2, 0, 1),
+                new ChunkExtras(12, 1), Optional.of(new ChunkExtras(10, 1)), 5);
+        storage.transactionBlocking("pending", tx -> {
+            tx.perkGrants().upsert(pending);
+            return null;
+        });
+        assertTrue(storage.shutdown(Duration.ofSeconds(5)));
+        SqliteStorage reopened = open();
+        assertEquals(Optional.of(pending), reopened.transactionBlocking("read", tx -> tx.perkGrants().find(ALICE)));
+        PerkGrantRecord confirmed = pending.withWritten(new ChunkExtras(12, 1), 6);
+        reopened.transactionBlocking("confirm", tx -> {
+            tx.perkGrants().upsert(confirmed);
+            return null;
+        });
+        assertEquals(Optional.of(confirmed), reopened.transactionBlocking("read", tx -> tx.perkGrants().find(ALICE)));
+        assertEquals(Optional.empty(), confirmed.preWrite());
     }
 
     private static DailyAssignment regular(int slot, int progress, boolean paid) {

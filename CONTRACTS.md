@@ -227,7 +227,10 @@ CREATE TABLE perk_grants (
   level_homes INTEGER NOT NULL CHECK (level_homes >= 0),
   written_claim_chunks INTEGER NOT NULL CHECK (written_claim_chunks >= 0),
   written_force_load_chunks INTEGER NOT NULL CHECK (written_force_load_chunks >= 0),
-  updated_at INTEGER NOT NULL);
+  prewrite_claim_chunks INTEGER CHECK (prewrite_claim_chunks >= 0),
+  prewrite_force_load_chunks INTEGER CHECK (prewrite_force_load_chunks >= 0),
+  updated_at INTEGER NOT NULL,
+  CHECK ((prewrite_claim_chunks IS NULL) = (prewrite_force_load_chunks IS NULL)));
 CREATE TABLE coin_transactions (
   idempotency_key TEXT PRIMARY KEY,
   player_uuid TEXT NOT NULL REFERENCES player_progression(player_uuid) ON DELETE CASCADE,
@@ -425,6 +428,9 @@ public final class HomeLimitHook {
 - **Preserve extras** is defined only by `core.perk.PerkReconciler` (tested in core):
   first contact adopts existing values as admin extras; afterwards `actual - written` drift is attributed to admin
   extras (clamped ≥ 0); target written = admin extras + `rules.perkTargets(level)`.
+  While a write is unconfirmed, an exact match to the saved pre-write pair triggers a retry without changing
+  admin extras. An admin restoring that exact pair before confirmation is indistinguishable from a lost write.
+  Reading back the expected values clears the saved pair on the next sync.
 - FTB Essentials homes: `betterleveling.mixins.json` (`"required": false`, plugin
   `com.betterleveling.mixin.BetterLevelingMixinPlugin implements IMixinConfigPlugin`). The plugin applies the mixin
   only when `dev/ftb/mods/ftbessentials/util/SavedTeleportManager$HomeManager.class` exists as a resource and the

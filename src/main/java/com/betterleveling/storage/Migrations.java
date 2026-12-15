@@ -124,7 +124,10 @@ final class Migrations {
               level_homes INTEGER NOT NULL CHECK (level_homes >= 0),
               written_claim_chunks INTEGER NOT NULL CHECK (written_claim_chunks >= 0),
               written_force_load_chunks INTEGER NOT NULL CHECK (written_force_load_chunks >= 0),
-              updated_at INTEGER NOT NULL)""",
+              prewrite_claim_chunks INTEGER CHECK (prewrite_claim_chunks >= 0),
+              prewrite_force_load_chunks INTEGER CHECK (prewrite_force_load_chunks >= 0),
+              updated_at INTEGER NOT NULL,
+              CHECK ((prewrite_claim_chunks IS NULL) = (prewrite_force_load_chunks IS NULL)))""",
             """
             CREATE TABLE coin_transactions (
               idempotency_key TEXT PRIMARY KEY,

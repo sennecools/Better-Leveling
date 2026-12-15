@@ -19,11 +19,13 @@ public final class PerkReconciler {
         ChunkExtras expected = new ChunkExtras(
                 Math.addExact(admin.claimChunks(), levelBonus.claimChunks()),
                 Math.addExact(admin.forceLoadChunks(), levelBonus.forceLoadChunks()));
-        PerkGrantRecord record = new PerkGrantRecord(player, admin, levelBonus, expected, now);
-        return new Plan(record, expected, !expected.equals(actual));
+        boolean changed = !expected.equals(actual);
+        PerkGrantRecord record = new PerkGrantRecord(player, admin, levelBonus, expected,
+                changed ? Optional.of(actual) : Optional.empty(), now);
+        return new Plan(record, expected, changed);
     }
 
-    /** After a failed FTB write: keep the adjusted admin extras but record what is really there. */
+    /** After a failed FTB write: keep the adjusted admin extras but record what is really there (confirmed). */
     public static PerkGrantRecord revert(PerkGrantRecord planned, ChunkExtras actual, long now) {
         return planned.withWritten(actual, now);
     }
@@ -48,8 +50,10 @@ public final class PerkReconciler {
             return actual;
         }
         PerkGrantRecord g = grant.get();
-        int claims = g.adminExtras().claimChunks() + actual.claimChunks() - g.written().claimChunks();
-        int force = g.adminExtras().forceLoadChunks() + actual.forceLoadChunks() - g.written().forceLoadChunks();
+        // Unavoidable ambiguity: an admin resetting extras to exactly preWrite before confirmation reads as an unsaved write.
+        ChunkExtras baseline = g.preWrite().filter(actual::equals).orElse(g.written());
+        int claims = g.adminExtras().claimChunks() + actual.claimChunks() - baseline.claimChunks();
+        int force = g.adminExtras().forceLoadChunks() + actual.forceLoadChunks() - baseline.forceLoadChunks();
         return new ChunkExtras(Math.max(0, claims), Math.max(0, force));
     }
 }

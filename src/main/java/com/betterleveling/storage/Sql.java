@@ -7,6 +7,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.sql.Types;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -134,6 +135,8 @@ final class Sql implements AutoCloseable {
             case UUID u -> statement.setString(index, u.toString());
             case LocalDate d -> statement.setString(index, d.toString());
             case Enum<?> e -> statement.setString(index, e.name());
+            case Optional<?> o when o.isEmpty() -> statement.setNull(index, Types.INTEGER);
+            case Optional<?> o -> bind(statement, index, o.get());
             case null -> throw new NullPointerException("SQL argument " + index);
             default -> throw new IllegalArgumentException("unsupported SQL argument type: " + value.getClass());
         }

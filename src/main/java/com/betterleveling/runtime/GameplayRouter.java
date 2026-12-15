@@ -1,6 +1,7 @@
 package com.betterleveling.runtime;
 
 import com.betterleveling.bridge.GameIds;
+import com.betterleveling.bridge.ProgressGate;
 import com.betterleveling.core.config.ActiveTimeXp;
 import com.betterleveling.core.event.GameplayEvent;
 import net.minecraft.core.BlockPos;
@@ -200,7 +201,7 @@ final class GameplayRouter {
                 continue;
             }
             int minutes = activity.sample(player.getUUID(), second, player.getYRot(), player.getXRot(),
-                    eligible(player), config);
+                    ProgressGate.counts(player), config);
             if (minutes > 0) {
                 rt.dispatch(new GameplayEvent.ActivePlaytime(player.getUUID(), minutes));
             }
@@ -352,7 +353,7 @@ final class GameplayRouter {
 
     private void emitIfEligible(ServerPlayer player, GameplayEvent event) {
         BetterLevelingRuntime rt = runtime.get();
-        if (rt != null && eligible(player)) {
+        if (rt != null && ProgressGate.counts(player)) {
             rt.dispatch(event);
         }
     }
@@ -364,10 +365,6 @@ final class GameplayRouter {
         }
         MinecraftServer server = player.level().getServer();
         return server != null && server.getPlayerList().getPlayer(player.getUUID()) == player ? player : null;
-    }
-
-    static boolean eligible(ServerPlayer player) {
-        return player.gameMode.getGameModeForPlayer().isSurvival();
     }
 
     private boolean spawnerSpawned(LivingEntity victim) {

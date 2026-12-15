@@ -1,5 +1,6 @@
 package com.betterleveling.ui;
 
+import com.betterleveling.bridge.ProgressGate;
 import com.betterleveling.bridge.ServerContext;
 import com.betterleveling.core.config.DailyConfig;
 import com.betterleveling.core.cosmetic.CosmeticToggle;
@@ -19,6 +20,7 @@ import net.minecraft.world.item.Items;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.OptionalInt;
 
 final class DailiesMenu extends ReadOnlyMenu {
@@ -40,29 +42,34 @@ final class DailiesMenu extends ReadOnlyMenu {
             return;
         }
         DailyConfig config = context.rules().config().daily();
-        put(4, Icons.of(Items.CLOCK, Icons.text("Daily Challenges", Icons.YELLOW), List.of(
+        Optional<String> paused = ProgressGate.pausedNotice(viewer);
+        List<Component> header = new ArrayList<>(List.of(
                 Icons.text("Day: " + day.day(), Icons.GRAY),
                 Icons.text("Resets in " + UiText.untilReset(context.clock().instant(), config.zone()), Icons.GRAY),
-                Icons.text("Rerolls used: " + day.rerollsUsed() + " / " + config.rerollsPerDay(), Icons.GRAY))));
+                Icons.text("Rerolls used: " + day.rerollsUsed() + " / " + config.rerollsPerDay(), Icons.GRAY)));
+        paused.ifPresent(notice -> header.add(Icons.text(notice, Icons.RED)));
+        put(4, Icons.of(Items.CLOCK, Icons.text("Daily Challenges", Icons.YELLOW), header));
 
         boolean bossBar = snapshot.loadout().enabled(CosmeticToggle.CHALLENGE_BOSSBAR);
-        row(1, day, day.assignments().stream().filter(a -> !a.bonus()).toList(), bossBar, config);
-        row(3, day, day.assignments().stream().filter(DailyAssignment::bonus).toList(), bossBar, config);
+        row(1, day, day.assignments().stream().filter(a -> !a.bonus()).toList(), bossBar, paused, config);
+        row(3, day, day.assignments().stream().filter(DailyAssignment::bonus).toList(), bossBar, paused, config);
     }
 
-    private void row(int row, DailyDay day, List<DailyAssignment> assignments, boolean bossBar, DailyConfig config) {
+    private void row(int row, DailyDay day, List<DailyAssignment> assignments, boolean bossBar,
+                     Optional<String> paused, DailyConfig config) {
         int[] slots = MenuLayout.centered(row, Math.min(assignments.size(), MenuLayout.ROW));
         for (int i = 0; i < slots.length; i++) {
             DailyAssignment assignment = assignments.get(i);
             boolean closed = BonusChoices.closed(day, assignment);
-            challenge(slots[i], assignment, closed, bossBar);
+            challenge(slots[i], assignment, closed, bossBar, paused);
             if (!closed) {
                 reroll(slots[i] + MenuLayout.ROW, day, assignment, config);
             }
         }
     }
 
-    private void challenge(int slot, DailyAssignment assignment, boolean closed, boolean bossBar) {
+    private void challenge(int slot, DailyAssignment assignment, boolean closed, boolean bossBar,
+                           Optional<String> paused) {
         ChallengeTracker tracker = context.challengeTracker();
         boolean tracked = tracker.tracked(viewer.getUUID()).equals(OptionalInt.of(assignment.slot()));
         List<Component> lore = new ArrayList<>();
@@ -71,6 +78,9 @@ final class DailiesMenu extends ReadOnlyMenu {
         lore.add(Icons.text("Reward: " + assignment.xpReward() + " XP", Icons.AQUA));
         if (context.integrations().simpleEconomy() && assignment.coinReward() > 0) {
             lore.add(Icons.text("Reward: " + context.coins().format(assignment.coinReward()), Icons.GOLD));
+        }
+        if (!closed && !assignment.completed()) {
+            paused.ifPresent(notice -> lore.add(Icons.text(notice, Icons.RED)));
         }
         if (assignment.bonus() && !closed && !assignment.completed()) {
             lore.add(Icons.text("Only the first completed bonus is paid", Icons.GRAY));

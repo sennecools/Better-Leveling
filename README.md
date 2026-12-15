@@ -89,7 +89,8 @@ commands. `<player>` is an online name or a last known name.
 | Cobblemon | 2–20 per action | 100 |
 | **All sources together** | | **400** |
 
-- Only survival and adventure mode count. Spawner and trial spawner mobs give nothing. Fabric detects these and placed
+- Only survival and adventure mode count; in creative or spectator the dailies menu and the tracked challenge boss bar
+  show "Progress paused". Spawner and trial spawner mobs give nothing. Fabric detects these and placed
   blocks approximately; see [Fabric differences](#fabric-differences).
 - Blocks placed by players give no mining XP or mining progress. This memory is limited and is cleared on restart.
 - Each FTB quest pays XP once per player, to the online members of the completing team. The first 10 quests of a day

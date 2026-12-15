@@ -1,6 +1,7 @@
 package com.betterleveling.presentation;
 
 import com.betterleveling.api.PlayerProgressionView;
+import com.betterleveling.bridge.ProgressGate;
 import com.betterleveling.bridge.ServerContextHolder;
 import com.betterleveling.bridge.TextGradients;
 import com.betterleveling.core.config.PresentationConfig;
@@ -42,6 +43,7 @@ import java.util.function.Consumer;
 *///?}
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -55,6 +57,7 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
     // A state that arrives later than this belongs to something other than the login.
     private static final long JOIN_ANNOUNCE_WINDOW_TICKS = 200;
     private static final long NOT_JOINING = -1;
+    private static final long BAR_REFRESH_TICKS = 20;
 
     private static final class Session {
         private PlayerProgressionView view;
@@ -263,6 +266,9 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
             showGains(summary);
         }
         challenges.expire(tick).forEach(this::removeBar);
+        if (tick % BAR_REFRESH_TICKS == 0) {
+            refreshBars();
+        }
         trails.tick(tick, current);
     }
 
@@ -380,11 +386,23 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
         DailyAssignment assignment = shown.get();
         ServerBossEvent bar = bars.computeIfAbsent(id, ignored -> new ServerBossEvent(Component.empty(),
                 BossEvent.BossBarColor.BLUE, BossEvent.BossBarOverlay.PROGRESS));
-        bar.setName(Component.literal(assignment.description()
-                + " (" + assignment.progress() + "/" + assignment.required() + ")"));
+        Component title = Component.literal(ChallengeBoard.title(assignment, ProgressGate.pausedNotice(player)));
+        if (!title.equals(bar.getName())) {
+            bar.setName(title);
+        }
         bar.setProgress((float) assignment.progress() / assignment.required());
         bar.setColor(assignment.completed() ? BossEvent.BossBarColor.GREEN : BossEvent.BossBarColor.BLUE);
         bar.addPlayer(player);
+    }
+
+    // Game mode changes fire no daily update, so the paused notice is re-checked here.
+    private void refreshBars() {
+        for (UUID id : List.copyOf(bars.keySet())) {
+            ServerPlayer player = server.getPlayerList().getPlayer(id);
+            if (player != null) {
+                syncBar(player);
+            }
+        }
     }
 
     private void removeBar(UUID player) {

@@ -71,6 +71,11 @@ final class ChallengeBoard {
         return expired;
     }
 
+    static String title(DailyAssignment assignment, Optional<String> paused) {
+        String title = assignment.description() + " (" + assignment.progress() + "/" + assignment.required() + ")";
+        return assignment.completed() ? title : paused.map(notice -> title + " - " + notice).orElse(title);
+    }
+
     void drop(UUID player) {
         entries.remove(player);
     }

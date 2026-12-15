@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
 
@@ -75,5 +76,15 @@ class ChallengeBoardTest {
         board.track(player, 0, 0);
         board.drop(player);
         assertEquals(OptionalInt.empty(), board.tracked(player));
+    }
+
+    @Test
+    void titleShowsProgressAndThePausedReason() {
+        DailyAssignment running = day(3).slot(0).orElseThrow();
+        assertEquals("Mine blocks (3/10)", ChallengeBoard.title(running, Optional.empty()));
+        assertEquals("Mine blocks (3/10) - Progress paused: Creative mode",
+                ChallengeBoard.title(running, Optional.of("Progress paused: Creative mode")));
+        DailyAssignment done = day(10).slot(0).orElseThrow();
+        assertEquals("Mine blocks (10/10)", ChallengeBoard.title(done, Optional.of("Progress paused: Creative mode")));
     }
 }

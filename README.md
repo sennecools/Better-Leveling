@@ -1,7 +1,7 @@
 # Better Leveling
 
-Server-side levels, daily challenges, cosmetics and level perks for **Minecraft 1.21.1 on NeoForge**. Vanilla clients
-can join: every menu is a vanilla chest screen and clients install nothing.
+Server-side levels, daily challenges, cosmetics and level perks for **Minecraft 1.21 through 1.21.11 on NeoForge and
+Fabric**. Vanilla clients can join: every menu is a vanilla chest screen and clients install nothing.
 
 ## Features
 
@@ -15,8 +15,11 @@ can join: every menu is a vanilla chest screen and clients install nothing.
 
 ## Requirements
 
-- Minecraft 1.21.1
-- NeoForge 21.1.234 or newer
+- Minecraft 1.21 through 1.21.11
+- One of these loaders:
+  - **NeoForge** for your Minecraft version (21.0.x for 1.21, 21.1.x for 1.21.1, and so on up to 21.11.x). Minecraft
+    1.21.1 needs 21.1.234 or newer.
+  - **Fabric Loader** 0.16.9 or newer, with [Fabric API](https://modrinth.com/mod/fabric-api)
 - Java 21
 
 SQLite is bundled.
@@ -31,13 +34,15 @@ SQLite is bundled.
 | FTB Essentials | Extra homes from levels | No home perks | 2101.1.9, 2101.1.10 |
 | Cobblemon | Pokémon XP and challenges | Pokémon challenges are never picked | 1.7.3+1.21.1 |
 
-Install each mod's own dependencies as usual. Integrations are optional at runtime: if another version has an
-incompatible API, that integration is switched off with a warning in the log. The home perk is only enabled for FTB
-Essentials 2101.1.9 up to, but not including, 2101.2.
+Install each mod's own dependencies as usual. An integration is only available if the other mod has a build for your
+loader and Minecraft version. Integrations are optional at runtime: if another version has an incompatible API, that
+integration is switched off with a warning in the log. The home perk is only enabled for FTB Essentials 2100.1.0,
+2101.1.9 or a later 2101.1.x, and 2111.1.x.
 
 ## Setup
 
-1. Put `betterleveling-1.0.0.jar` in the server's `mods` folder.
+1. Put the jar for your loader and Minecraft version, `betterleveling-<loader>-<minecraft-version>-1.0.0.jar`, in the
+   server's `mods` folder.
 2. Start the server once. This writes `config/betterleveling/config.json`.
 3. Check the log for which integrations are active.
 4. Edit the config, then run `/betterleveling reload`. Changes under `integrations` and `storage` need a restart.
@@ -63,8 +68,9 @@ commands reply that Better Leveling is unavailable.
 | `/leveladmin resetdailies <player>` | Discard today's challenges (XP caps are not refunded) | `betterleveling.admin` | Operators |
 | `/betterleveling reload` | Reload the config | `betterleveling.reload` | Operators |
 
-Nodes use the NeoForge permission API, so permission mods can override them. Operator means permission level 2;
-the console may run the admin commands. `<player>` is an online name or a last known name.
+On NeoForge the nodes use the NeoForge permission API, so permission mods can override them. On Fabric there are no
+permission nodes: the defaults above always apply. Operator means permission level 2; the console may run the admin
+commands. `<player>` is an online name or a last known name.
 
 ## Gameplay
 
@@ -82,7 +88,8 @@ the console may run the admin commands. `<player>` is an online name or a last k
 | Cobblemon | 2–20 per action | 100 |
 | **All sources together** | | **400** |
 
-- Only survival and adventure mode count. Spawner and trial spawner mobs give nothing.
+- Only survival and adventure mode count. Spawner and trial spawner mobs give nothing. Fabric detects these and placed
+  blocks approximately; see [Fabric differences](#fabric-differences).
 - Blocks placed by players give no mining XP or mining progress. This memory is limited and is cleared on restart.
 - Each FTB quest pays XP once per player, to the online members of the completing team. The first 10 quests of a day
   pay 100%, the next 10 pay 50%, the next 10 pay 20%, and further quests pay nothing.
@@ -154,7 +161,6 @@ Editing notes:
 
 ## Limitations
 
-- Version 1.0.0 supports only Minecraft 1.21.1 on NeoForge.
 - Menus and messages are English only.
 - Join, leave and death messages are added next to the vanilla lines; they do not replace them.
 - Trails support simple particle types only.
@@ -162,13 +168,31 @@ Editing notes:
 - Quest bonus choices are fixed when the day is generated or rerolled; quests unlocked later are not added.
 - There is no import from other leveling mods.
 
+### Fabric differences
+
+Fabric lacks some of the game events NeoForge provides, so these behave differently:
+
+- **Names are not decorated.** Stars, titles, badges and name gradients do not appear on names in chat or the tab
+  list, including in join, leave and death messages. `presentation.nameTags` and `presentation.tabListNames` have no
+  effect. Titles, badges and gradients can still be bought and equipped, and the API returns them.
+- **Crafting and pickup progress** comes from vanilla item statistics, summed per item and reported up to a second
+  later. Crafting counts only in menus with a crafting result slot, such as the inventory and crafting table.
+- **Partial pickups and your own drops** are approximate. Picking up part of a stack can count the whole stack. A
+  dropped item that despawns or merges can cancel a real pickup of the same item, and a drop the mod has lost track of
+  can count as new.
+- **Player-placed blocks** are detected by comparing the 3×3×3 area around a right-clicked block face. Blocks placed
+  outside it or in other ways can give mining XP; unrelated blocks that change inside it can give none.
+- **Spawner mobs** are guessed from position: a mob that appears or loads near a spawner gives nothing, even if it
+  came from elsewhere. This is kept in memory only, never saved on the mob, so a spawner mob that has moved away and
+  is loaded again can give XP.
+
 ## API
 
 `com.betterleveling.api` gives other server mods a read-only view of a player. There is no Maven artifact yet, so
-compile against the mod jar:
+compile against the mod jar for your target (on Fabric Loom, use `modCompileOnly`):
 
 ```groovy
-compileOnly files('libs/betterleveling-1.0.0.jar')
+compileOnly files('libs/betterleveling-neoforge-1.21.1-1.0.0.jar')
 ```
 
 ```java
@@ -190,27 +214,37 @@ BetterLevelingAPI.getProgressionView(player.getUUID())
 - The result is an immutable snapshot, not a live object. Query again when you need fresh values.
 - The result is empty when Better Leveling is not running or does not know the player.
   `BetterLevelingAPI.isAvailable()` distinguishes the first case.
-- If the dependency is optional, check `ModList.get().isLoaded("betterleveling")` before loading the class that
-  uses the API.
+- If the dependency is optional, check `ModList.get().isLoaded("betterleveling")` (NeoForge) or
+  `FabricLoader.getInstance().isModLoaded("betterleveling")` (Fabric) before loading the class that uses the API.
 - Only `com.betterleveling.api` is public; `api.internal` and all other packages may change. The 1.0.0 API has no
   events or write methods.
 
 ## Building from source
 
-Build SimpleEconomy first. By default its jar is expected at `../SimpleEconomy/build/libs/simpleeconomy-2.0.0.jar`;
-override this with `-Psimpleeconomy_jar=<path>`.
+Requires Java 21. [Stonecutter](https://stonecutter.kikugie.dev/) builds every loader and Minecraft version from one
+source tree. Each target is a Gradle project named `<minecraft-version>-<loader>`:
 
 ```sh
-./gradlew build
+./gradlew :1.21.1-neoforge:build
+./gradlew :1.21.11-fabric:build
 ```
 
-The jar is written to `build/libs/`.
+The jar is written to `versions/<minecraft-version>-<loader>/build/libs/` as
+`betterleveling-<loader>-<minecraft-version>-<mod-version>.jar`. `build` includes the tests.
 
-## Other Minecraft versions
+SimpleEconomy needs no setup. The build compiles against its API from, in order: the jar given with
+`-Psimpleeconomy_jar=<path>`, a `1.21.1-neoforge` build in `../SimpleEconomy`, or the API source snapshot in
+`gradle/api/`. SimpleEconomy is never packaged into the Better Leveling jar.
 
-Multi-version builds with [Stonecutter](https://stonecutter.kikugie.dev/) are a possible future step. **They are not
-set up in 1.0.0.** Progression, daily, storage and API code is already kept separate from Minecraft classes, which
-limits what would need porting. No other version or loader is promised.
+The build results can be checked with a script (Python 3.11 or newer). It verifies that each target ran at least 262
+tests without failures, the nested SQLite jar, the loader metadata, the single optional home mixin, and that neither
+SLF4J nor SimpleEconomy is shipped. Name the targets you built, or none to check all 24:
+
+```sh
+python3 scripts/verify_jars.py 1.21.1-neoforge 1.21.11-fabric
+```
+
+CI builds, tests and verifies all 24 targets on every push and pull request.
 
 ## License
 

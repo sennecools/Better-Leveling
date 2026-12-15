@@ -16,7 +16,7 @@ import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
-/** Every FTB Quests and Architectury member Better Leveling touches, resolved by name (verified against ftb-quests-neoforge 2101.1.41). */
+/** Every FTB Quests and Architectury member Better Leveling touches, resolved by name (verified against ftb-quests 2100.1.4, 2101.1.41 and 2111.1.5, both loaders). */
 final class FtbQuestsReflection {
 
     static final String SERVER_QUEST_FILE = "dev.ftb.mods.ftbquests.quest.ServerQuestFile";
@@ -36,7 +36,12 @@ final class FtbQuestsReflection {
 
     private final Class<?> questClass;
     private final Class<?> eventActorClass;
+    //? if >=1.21.11 {
+    /*private final Method serverFileExists;
+    private final Method serverFileInstance;
+    *///?} else {
     private final Field serverFileInstance;
+    //?}
     private final Method getAllChapters;
     private final Method chapterQuests;
     private final Method objectId;
@@ -46,6 +51,7 @@ final class FtbQuestsReflection {
     private final Method fileTeamData;
     private final Method teamIsCompleted;
     private final Method teamDependenciesComplete;
+    //? if >=1.21.1
     private final Method teamExcluded;
     private final Method questVisible;
     private final Method questEventQuest;
@@ -72,16 +78,26 @@ final class FtbQuestsReflection {
         questClass = load(loader, QUEST);
         eventActorClass = load(loader, ARCH_EVENT_ACTOR);
 
+        //? if >=1.21.11 {
+        /*serverFileExists = staticMethod(serverFile, "exists", boolean.class);
+        serverFileInstance = staticMethod(serverFile, "getInstance", serverFile);
+        *///?} else {
         serverFileInstance = staticField(serverFile, "INSTANCE", serverFile);
+        //?}
         getAllChapters = method(baseFile, "getAllChapters", List.class);
         chapterQuests = method(chapter, "getQuests", List.class);
         objectId = method(objectBase, "getId", long.class);
         objectCode = method(objectBase, "getCodeString", String.class);
         objectTitle = method(objectBase, "getTitle", Component.class);
         questDependencies = method(questClass, "streamDependencies", Stream.class);
+        //? if >=1.21.1 {
         fileTeamData = method(baseFile, "getTeamData", Optional.class, Player.class);
+        //?} else {
+        /*fileTeamData = method(baseFile, "getOrCreateTeamData", teamData, net.minecraft.world.entity.Entity.class);
+        *///?}
         teamIsCompleted = method(teamData, "isCompleted", boolean.class, questObject);
         teamDependenciesComplete = method(teamData, "areDependenciesComplete", boolean.class, questClass);
+        //? if >=1.21.1
         teamExcluded = method(teamData, "isExcludedByOtherQuestline", boolean.class, questObject);
         questVisible = method(questClass, "isVisible", boolean.class, teamData);
         questEventQuest = method(questEvent, "getQuest", questClass);
@@ -90,10 +106,7 @@ final class FtbQuestsReflection {
         clearFileCacheEvent = staticField(clearCacheEvent, "EVENT", archEvent);
         eventRegister = method(archEvent, "register", void.class, Object.class);
         eventUnregister = method(archEvent, "unregister", void.class, Object.class);
-        eventResultPass = method(eventResult, "pass", eventResult);
-        if (!Modifier.isStatic(eventResultPass.getModifiers())) {
-            throw new NoSuchMethodException(ARCH_EVENT_RESULT + ".pass must be static");
-        }
+        eventResultPass = staticMethod(eventResult, "pass", eventResult);
     }
 
     /** Resolves every member without initializing FTB classes; throws naming the first missing one. */
@@ -103,11 +116,11 @@ final class FtbQuestsReflection {
 
     /** The loaded server quest file, or null before FTB loaded it. */
     Object serverFile() {
-        try {
-            return serverFileInstance.get(null);
-        } catch (IllegalAccessException e) {
-            throw new IllegalStateException(e);
-        }
+        //? if >=1.21.11 {
+        /*return (boolean) invoke(serverFileExists, null) ? invoke(serverFileInstance, null) : null;
+        *///?} else {
+        return staticValue(serverFileInstance);
+        //?}
     }
 
     List<QuestGraph.Node> nodes(Object file) {
@@ -131,7 +144,11 @@ final class FtbQuestsReflection {
     }
 
     Optional<?> teamData(Object file, ServerPlayer player) {
+        //? if >=1.21.1 {
         return (Optional<?>) invoke(fileTeamData, file, player);
+        //?} else {
+        /*return Optional.ofNullable(invoke(fileTeamData, file, player));
+        *///?}
     }
 
     /** Frontier test of CONTRACTS.md section 14; deliberately never canStartTasks. */
@@ -139,7 +156,15 @@ final class FtbQuestsReflection {
         return !(boolean) invoke(teamIsCompleted, team, quest)
                 && (boolean) invoke(teamDependenciesComplete, team, quest)
                 && (boolean) invoke(questVisible, quest, team)
-                && !(boolean) invoke(teamExcluded, team, quest);
+                && !isExcluded(team, quest);
+    }
+
+    private boolean isExcluded(Object team, Object quest) {
+        //? if >=1.21.1 {
+        return (boolean) invoke(teamExcluded, team, quest);
+        //?} else {
+        /*return false; // FTB Quests 2100 has no exclusive questlines
+        *///?}
     }
 
     Object completedQuest(Object questEvent) {
@@ -227,6 +252,14 @@ final class FtbQuestsReflection {
         if (!returnType.isAssignableFrom(method.getReturnType())) {
             throw new NoSuchMethodException(owner.getName() + "." + name + " returns " + method.getReturnType().getName()
                     + ", expected " + returnType.getName());
+        }
+        return method;
+    }
+
+    static Method staticMethod(Class<?> owner, String name, Class<?> returnType) throws NoSuchMethodException {
+        Method method = method(owner, name, returnType);
+        if (!Modifier.isStatic(method.getModifiers())) {
+            throw new NoSuchMethodException(owner.getName() + "." + name + " must be static");
         }
         return method;
     }

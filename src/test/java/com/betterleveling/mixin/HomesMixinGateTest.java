@@ -45,6 +45,37 @@ class HomesMixinGateTest {
     }
 
     @Test
+    void appliesToVerifiedVersionsOfEachMinecraftLine() {
+        assertTrue(HomesMixinGate.decide(Optional.of("2100.1.0"), true, REAL_METHODS).apply());
+        assertTrue(HomesMixinGate.decide(Optional.of("2111.1.0"), true, REAL_METHODS).apply());
+        assertTrue(HomesMixinGate.decide(Optional.of("2111.1.1"), true, REAL_METHODS).apply());
+        assertFalse(HomesMixinGate.decide(Optional.of("2100.1.1"), true, REAL_METHODS).apply());
+        assertFalse(HomesMixinGate.decide(Optional.of("2104.1.0"), true, REAL_METHODS).apply());
+        assertFalse(HomesMixinGate.decide(Optional.of("2111.2.0"), true, REAL_METHODS).apply());
+    }
+
+    @Test
+    void matchesIntermediaryDescriptorOnProductionFabric() {
+        String intermediary = HomesMixinGate.targetDescriptor(HomesMixinGate.SERVER_PLAYER_INTERMEDIARY);
+        assertEquals("(Lnet/minecraft/class_3222;)I", intermediary);
+        assertEquals(HomesMixinGate.TARGET_DESCRIPTOR,
+                HomesMixinGate.targetDescriptor("net.minecraft.server.level.ServerPlayer"));
+        Optional<Collection<HomesMixinGate.Method>> fabricMethods = Optional.of(List.of(
+                new HomesMixinGate.Method("getMaxSize", intermediary)));
+        assertTrue(HomesMixinGate.decide(Optional.of("2111.1.1"), true, fabricMethods, intermediary).apply());
+        assertFalse(HomesMixinGate.decide(Optional.of("2111.1.1"), true, fabricMethods).apply());
+        assertFalse(HomesMixinGate.decide(Optional.of("2111.1.1"), true, REAL_METHODS, intermediary).apply());
+    }
+
+    @Test
+    void rejectsOverloadedTargetBecauseTheSelectorIsNameOnly() {
+        Optional<Collection<HomesMixinGate.Method>> overloaded = Optional.of(List.of(
+                new HomesMixinGate.Method("getMaxSize", HomesMixinGate.TARGET_DESCRIPTOR),
+                new HomesMixinGate.Method("getMaxSize", "()I")));
+        assertFalse(HomesMixinGate.decide(Optional.of("2101.1.10"), true, overloaded).apply());
+    }
+
+    @Test
     void injectedOnlyWhenHookIsCalled() {
         assertTrue(HomesMixinGate.injected(List.of(
                 new HomesMixinGate.Call("net/minecraft/world/entity/Entity", "getUUID"),

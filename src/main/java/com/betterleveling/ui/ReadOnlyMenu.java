@@ -4,6 +4,7 @@ import com.betterleveling.bridge.ServerContext;
 import com.betterleveling.bridge.ServerContextHolder;
 import com.betterleveling.core.service.ActionResult;
 import com.betterleveling.core.service.PlayerSnapshot;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleContainer;
@@ -50,7 +51,7 @@ abstract class ReadOnlyMenu extends ChestMenu {
     protected abstract void draw(PlayerSnapshot snapshot);
 
     final void render() {
-        renderedAt = viewer.server.getTickCount();
+        renderedAt = context.server().getTickCount();
         buttons.clear();
         getContainer().clearContent();
         snapshot().ifPresent(this::draw);
@@ -61,7 +62,7 @@ abstract class ReadOnlyMenu extends ChestMenu {
     }
 
     protected final long tick() {
-        return viewer.server.getTickCount();
+        return context.server().getTickCount();
     }
 
     protected final void put(int slot, ItemStack icon) {
@@ -145,7 +146,7 @@ abstract class ReadOnlyMenu extends ChestMenu {
 
     @Override
     public void broadcastChanges() {
-        if (live() && viewer.server.getTickCount() - renderedAt >= REFRESH_TICKS) {
+        if (live() && tick() - renderedAt >= REFRESH_TICKS) {
             render();
         }
         super.broadcastChanges();
@@ -157,10 +158,16 @@ abstract class ReadOnlyMenu extends ChestMenu {
 
     // Swapping menus inside a click packet would apply its slot predictions to the new menu.
     private void later(Runnable task) {
-        viewer.server.tell(new TickTask(viewer.server.getTickCount(), () -> {
+        MinecraftServer server = context.server();
+        TickTask queued = new TickTask(server.getTickCount(), () -> {
             if (viewer.containerMenu == this && !viewer.hasDisconnected()) {
                 task.run();
             }
-        }));
+        });
+        //? if >=1.21.2 {
+        /*server.schedule(queued);
+        *///?} else {
+        server.tell(queued);
+        //?}
     }
 }

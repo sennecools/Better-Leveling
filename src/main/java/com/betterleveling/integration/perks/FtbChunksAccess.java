@@ -7,7 +7,7 @@ import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Reflective view of the FTB Chunks / FTB Teams members used by {@link FtbChunksPerkPort}; verified against 2101.1.14 and 2101.1.21. */
+/** Reflective view of the FTB Chunks / FTB Teams members used by {@link FtbChunksPerkPort}; signatures match the 2100.1.1, 2101.1.25 and 2111.1.1 Fabric and NeoForge jars. */
 final class FtbChunksAccess {
 
     static final String API = "dev.ftb.mods.ftbchunks.api.FTBChunksAPI";

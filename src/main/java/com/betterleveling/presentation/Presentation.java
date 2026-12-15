@@ -18,15 +18,28 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.BossEvent;
-import net.minecraft.world.level.GameRules;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.Team;
+//? if >=1.21.11 {
+/*import net.minecraft.world.level.gamerules.GameRules;
+*///?} else {
+import net.minecraft.world.level.GameRules;
+//?}
+//? if neoforge {
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
+//?} else {
+/*import com.betterleveling.runtime.BetterLevelingRuntime;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import java.util.function.Consumer;
+*///?}
 
 import java.util.HashMap;
 import java.util.Map;
@@ -36,7 +49,7 @@ import java.util.OptionalInt;
 import java.util.UUID;
 import java.util.function.Supplier;
 
-/** Main thread only; registered on the game bus by the runtime. */
+/** Main thread only; on NeoForge registered on the game bus by the runtime, on Fabric routed by registerFabric. */
 public final class Presentation implements FeedbackSink, ChallengeTracker {
 
     // A state that arrives later than this belongs to something other than the login.
@@ -122,46 +135,100 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
         return challenges.tracked(player);
     }
 
+    //? if neoforge {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void onNameFormat(PlayerEvent.NameFormat event) {
-        if (!(event.getEntity() instanceof ServerPlayer player)) {
-            return;
+        if (event.getEntity() instanceof ServerPlayer player) {
+            event.setDisplayname(displayName(player, event.getDisplayname()));
         }
-        Session session = sessions.get(player.getUUID());
-        if (session == null || session.view == null || !rules.get().config().presentation().nameTags()) {
-            return;
-        }
-        event.setDisplayname(decorate(player, session, event.getDisplayname()));
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void onTabListNameFormat(PlayerEvent.TabListNameFormat event) {
-        if (!(event.getEntity() instanceof ServerPlayer player)) {
-            return;
-        }
-        Session session = sessions.get(player.getUUID());
-        if (session == null || session.view == null || !rules.get().config().presentation().tabListNames()) {
-            return;
-        }
-        Component existing = event.getDisplayName();
-        if (existing != null) {
-            event.setDisplayName(decorate(player, session, existing));
-        } else {
-            Component name = Component.literal(player.getGameProfile().getName());
-            event.setDisplayName(PlayerTeam.formatNameForTeam(player.getTeam(), decorate(player, session, name)));
+        if (event.getEntity() instanceof ServerPlayer player) {
+            event.setDisplayName(tabListName(player, event.getDisplayName()));
         }
     }
 
     @SubscribeEvent
     public void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
-        if (!closed && event.getEntity() instanceof ServerPlayer player) {
-            session(player.getUUID()).joinedAt = server.getTickCount();
+        if (event.getEntity() instanceof ServerPlayer player) {
+            playerLoggedIn(player);
         }
     }
 
     @SubscribeEvent
     public void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
-        if (closed || !(event.getEntity() instanceof ServerPlayer player)) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            playerLoggedOut(player);
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void onDeath(LivingDeathEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            playerDied(player);
+        }
+    }
+
+    @SubscribeEvent
+    public void onServerTick(ServerTickEvent.Post event) {
+        serverTick();
+    }
+    //?} else {
+    /*public static void registerFabric(Supplier<BetterLevelingRuntime> currentRuntime) {
+        Objects.requireNonNull(currentRuntime, "currentRuntime");
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
+                withFabric(currentRuntime, presentation -> presentation.playerLoggedIn(handler.getPlayer())));
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
+                server.execute(() -> withFabric(currentRuntime,
+                        presentation -> presentation.playerLoggedOut(handler.getPlayer()))));
+        ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
+            if (entity instanceof ServerPlayer player) {
+                withFabric(currentRuntime, presentation -> presentation.playerDied(player));
+            }
+        });
+        ServerTickEvents.END_SERVER_TICK.register(server -> withFabric(currentRuntime, Presentation::serverTick));
+    }
+
+    private static void withFabric(Supplier<BetterLevelingRuntime> currentRuntime, Consumer<Presentation> action) {
+        BetterLevelingRuntime runtime = currentRuntime.get();
+        if (runtime != null) {
+            action.accept(runtime.presentation());
+        }
+    }
+    *///?}
+
+    /** Decorates the base display name; returns existing unchanged when name tags are off or state is unknown. */
+    private Component displayName(ServerPlayer player, Component existing) {
+        Session session = sessions.get(player.getUUID());
+        if (closed || session == null || session.view == null || !rules.get().config().presentation().nameTags()) {
+            return existing;
+        }
+        return decorate(player, session, existing);
+    }
+
+    /** Decorates the tab list name; a null existing means the client would show the plain profile name. */
+    private Component tabListName(ServerPlayer player, Component existing) {
+        Session session = sessions.get(player.getUUID());
+        if (closed || session == null || session.view == null || !rules.get().config().presentation().tabListNames()) {
+            return existing;
+        }
+        if (existing != null) {
+            return decorate(player, session, existing);
+        }
+        Component name = Component.literal(profileName(player));
+        return PlayerTeam.formatNameForTeam(player.getTeam(), decorate(player, session, name));
+    }
+
+    public void playerLoggedIn(ServerPlayer player) {
+        if (!closed) {
+            session(player.getUUID()).joinedAt = server.getTickCount();
+        }
+    }
+
+    public void playerLoggedOut(ServerPlayer player) {
+        if (closed) {
             return;
         }
         UUID id = player.getUUID();
@@ -175,11 +242,8 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
         removeBar(id);
     }
 
-    @SubscribeEvent(priority = EventPriority.LOWEST)
-    public void onDeath(LivingDeathEvent event) {
-        if (closed || !(event.getEntity() instanceof ServerPlayer player)
-                || !rules.get().config().presentation().deathMessages()
-                || !player.level().getGameRules().getBoolean(GameRules.RULE_SHOWDEATHMESSAGES)) {
+    public void playerDied(ServerPlayer player) {
+        if (closed || !rules.get().config().presentation().deathMessages() || !showDeathMessages(player)) {
             return;
         }
         Team team = player.getTeam();
@@ -188,8 +252,7 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
         }
     }
 
-    @SubscribeEvent
-    public void onServerTick(ServerTickEvent.Post event) {
+    public void serverTick() {
         if (closed) {
             return;
         }
@@ -208,8 +271,10 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
         session.view = changed.view();
         session.loadout = changed.loadout();
         trails.set(player.getUUID(), session.loadout);
+        //? if neoforge {
         player.refreshDisplayName();
         player.refreshTabListName();
+        //?}
 
         if (session.joinedAt != NOT_JOINING) {
             boolean fresh = server.getTickCount() - session.joinedAt <= JOIN_ANNOUNCE_WINDOW_TICKS;
@@ -249,7 +314,7 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
                 : NameDecor.prefix(session.view, session.loadout, current.cosmetics(), starColor)) {
             name.append(TextGradients.gradient(segment.text(), segment.colors())).append(" ");
         }
-        String profileName = player.getGameProfile().getName();
+        String profileName = profileName(player);
         boolean plain = existing.getString().equals(profileName);
         return name.append(plain && !session.view.nameGradientRgb().isEmpty()
                 ? TextGradients.gradient(profileName, session.view.nameGradientRgb())
@@ -327,6 +392,30 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
         if (bar != null) {
             bar.removeAllPlayers();
         }
+    }
+
+    private static String profileName(ServerPlayer player) {
+        //? if >=1.21.9 {
+        /*return player.getGameProfile().name();*/
+        //?} else {
+        return player.getGameProfile().getName();
+        //?}
+    }
+
+    private static boolean showDeathMessages(ServerPlayer player) {
+        //? if >=1.21.11 {
+        /*return serverLevel(player).getGameRules().get(GameRules.SHOW_DEATH_MESSAGES);*/
+        //?} else {
+        return serverLevel(player).getGameRules().getBoolean(GameRules.RULE_SHOWDEATHMESSAGES);
+        //?}
+    }
+
+    private static ServerLevel serverLevel(ServerPlayer player) {
+        //? if >=1.21.6 {
+        /*return player.level();*/
+        //?} else {
+        return player.serverLevel();
+        //?}
     }
 
     private Session session(UUID player) {

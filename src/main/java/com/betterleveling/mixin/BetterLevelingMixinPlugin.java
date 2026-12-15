@@ -1,9 +1,17 @@
 package com.betterleveling.mixin;
 
 import com.betterleveling.integration.perks.HomeLimitHook;
+//? if fabric {
+/*import net.fabricmc.loader.api.FabricLoader;
+import net.fabricmc.loader.api.ModContainer;
+*///?} else {
 import net.neoforged.fml.loading.LoadingModList;
 import net.neoforged.fml.loading.moddiscovery.ModFileInfo;
 import net.neoforged.neoforgespi.language.IModInfo;
+//?}
+//? if neoforge && >=1.21.9 {
+/*import net.neoforged.fml.loading.FMLLoader;
+*///?}
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodInsnNode;
@@ -46,7 +54,7 @@ public final class BetterLevelingMixinPlugin implements IMixinConfigPlugin {
             Optional<String> version = ftbEssentialsVersion();
             HomesMixinGate.Decision decision = version.isEmpty()
                     ? HomesMixinGate.decide(version, false, Optional.empty())
-                    : HomesMixinGate.decide(version, targetPresent(), targetMethods());
+                    : HomesMixinGate.decide(version, targetPresent(), targetMethods(), targetDescriptor());
             if (decision.apply()) {
                 LOG.info(decision.reason());
             } else if (version.isPresent()) {
@@ -77,7 +85,7 @@ public final class BetterLevelingMixinPlugin implements IMixinConfigPlugin {
         if (!HomesMixinGate.MIXIN_CLASS.equals(mixinClassName)) {
             return;
         }
-        if (HomesMixinGate.injected(callsInTargetMethod(targetClass))) {
+        if (HomesMixinGate.injected(callsInTargetMethod(targetClass, targetDescriptor()))) {
             HomeLimitHook.markMixinApplied();
         } else {
             LOG.warn("Better Leveling home bonus disabled: {}.{} was not injected",
@@ -85,8 +93,20 @@ public final class BetterLevelingMixinPlugin implements IMixinConfigPlugin {
         }
     }
 
+    //? if fabric {
+    /*private static Optional<String> ftbEssentialsVersion() {
+        return FabricLoader.getInstance().getModContainer(HomesMixinGate.MOD_ID)
+                .map(ModContainer::getMetadata)
+                .map(metadata -> metadata.getVersion().getFriendlyString());
+    }
+
+    private static String targetDescriptor() {
+        return HomesMixinGate.targetDescriptor(FabricLoader.getInstance().getMappingResolver()
+                .mapClassName("intermediary", HomesMixinGate.SERVER_PLAYER_INTERMEDIARY));
+    }
+    *///?} else {
     private static Optional<String> ftbEssentialsVersion() {
-        LoadingModList mods = LoadingModList.get();
+        LoadingModList mods = loadingModList();
         ModFileInfo file = mods == null ? null : mods.getModFileById(HomesMixinGate.MOD_ID);
         if (file == null) {
             return Optional.empty();
@@ -97,6 +117,22 @@ public final class BetterLevelingMixinPlugin implements IMixinConfigPlugin {
                 .map(Object::toString)
                 .findFirst();
     }
+
+    private static String targetDescriptor() {
+        return HomesMixinGate.TARGET_DESCRIPTOR;
+    }
+    //?}
+
+    //? if neoforge && >=1.21.9 {
+    /*private static LoadingModList loadingModList() {
+        return FMLLoader.getCurrent().getLoadingModList();
+    }
+    *///?}
+    //? if neoforge && <1.21.9 {
+    private static LoadingModList loadingModList() {
+        return LoadingModList.get();
+    }
+    //?}
 
     private static boolean targetPresent() {
         try (InputStream in = MixinService.getService().getResourceAsStream(HomesMixinGate.TARGET_RESOURCE)) {
@@ -121,9 +157,9 @@ public final class BetterLevelingMixinPlugin implements IMixinConfigPlugin {
     }
 
     /** Calls made by getMaxSize and by the merged handler methods it calls in the same class. */
-    private static List<HomesMixinGate.Call> callsInTargetMethod(ClassNode targetClass) {
+    private static List<HomesMixinGate.Call> callsInTargetMethod(ClassNode targetClass, String targetDescriptor) {
         List<HomesMixinGate.Call> calls = new ArrayList<>();
-        Optional<MethodNode> target = find(targetClass, HomesMixinGate.TARGET_METHOD, HomesMixinGate.TARGET_DESCRIPTOR);
+        Optional<MethodNode> target = find(targetClass, HomesMixinGate.TARGET_METHOD, targetDescriptor);
         if (target.isEmpty()) {
             return calls;
         }

@@ -136,7 +136,7 @@ final class WardrobeMenu extends ReadOnlyMenu {
     }
 
     private List<Component> preview(CosmeticDefinition definition) {
-        String name = viewer.getGameProfile().getName();
+        String name = viewer.getScoreboardName();
         List<Integer> colors = definition.colors();
         return switch (definition.category()) {
             case TITLE -> List.of(TextGradients.gradient(definition.text(), colors));

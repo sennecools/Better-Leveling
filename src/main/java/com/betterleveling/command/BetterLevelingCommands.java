@@ -23,10 +23,13 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+//? if neoforge {
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.server.permission.events.PermissionGatherEvent;
-import net.neoforged.neoforge.server.permission.nodes.PermissionNode;
+//?} else {
+/*import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+*///?}
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -47,11 +50,16 @@ public final class BetterLevelingCommands {
     private BetterLevelingCommands() {
     }
 
+    //? if neoforge {
     public static void register(IEventBus gameBus) {
         gameBus.addListener((RegisterCommandsEvent event) -> register(event.getDispatcher()));
-        gameBus.addListener((PermissionGatherEvent.Nodes event) ->
-                Permissions.all().forEach(node -> event.addNodes(node)));
+        gameBus.addListener((PermissionGatherEvent.Nodes event) -> Permissions.register(event));
     }
+    //?} else {
+    /*public static void register() {
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> register(dispatcher));
+    }
+    *///?}
 
     static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(literal("level")
@@ -84,7 +92,7 @@ public final class BetterLevelingCommands {
         return online.apply(name).or(() -> known.apply(name));
     }
 
-    private static PermissionNode<Boolean> node(MenuScreen screen) {
+    private static Permissions.Node node(MenuScreen screen) {
         return switch (screen) {
             case OVERVIEW -> Permissions.LEVEL;
             case DAILIES -> Permissions.DAILIES;

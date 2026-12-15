@@ -11,7 +11,12 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
+//? if >=1.21.11 {
+/*import net.minecraft.resources.Identifier;
+*///?} else {
 import net.minecraft.resources.ResourceLocation;
+//?}
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -43,11 +48,7 @@ final class LevelUpEffects {
             player.connection.send(new ClientboundSetTitleTextPacket(TITLE));
         }
         if (config.levelUpSound()) {
-            ResourceLocation id = ResourceLocation.parse(effect.map(CosmeticDefinition::resourceId)
-                    .orElse(DEFAULT_SOUND));
-            SoundEvent sound = BuiltInRegistries.SOUND_EVENT.getOptional(id)
-                    .orElseGet(() -> SoundEvent.createVariableRangeEvent(id));
-            player.playNotifySound(sound, SoundSource.PLAYERS, 1.0F, 1.0F);
+            playSound(player, effect.map(CosmeticDefinition::resourceId).orElse(DEFAULT_SOUND));
         }
         List<Integer> colors = effect.map(CosmeticDefinition::colors).orElse(List.of());
         if (config.levelUpFireworks() && !colors.isEmpty() && !Visibility.concealed(server, player)) {
@@ -55,12 +56,25 @@ final class LevelUpEffects {
         }
     }
 
+    private static void playSound(ServerPlayer player, String resourceId) {
+        //? if >=1.21.11 {
+        /*Identifier id = Identifier.parse(resourceId);
+        *///?} else {
+        ResourceLocation id = ResourceLocation.parse(resourceId);
+        //?}
+        SoundEvent sound = BuiltInRegistries.SOUND_EVENT.getOptional(id)
+                .orElseGet(() -> SoundEvent.createVariableRangeEvent(id));
+        player.connection.send(new ClientboundSoundPacket(BuiltInRegistries.SOUND_EVENT.wrapAsHolder(sound),
+                SoundSource.PLAYERS, player.getX(), player.getY(), player.getZ(), 1.0F, 1.0F,
+                player.getRandom().nextLong()));
+    }
+
     // Exploded by entity event and discarded at once, so it never deals firework damage.
     private static void burst(ServerPlayer player, List<Integer> colors) {
         ItemStack stack = new ItemStack(Items.FIREWORK_ROCKET);
         stack.set(DataComponents.FIREWORKS, new Fireworks(1, List.of(new FireworkExplosion(
                 FireworkExplosion.Shape.SMALL_BALL, new IntArrayList(colors), IntList.of(), false, true))));
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = (ServerLevel) player.level();
         FireworkRocketEntity rocket =
                 new FireworkRocketEntity(level, player.getX(), player.getY() + 2.5, player.getZ(), stack);
         if (level.addFreshEntity(rocket)) {

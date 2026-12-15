@@ -22,10 +22,14 @@ import com.betterleveling.service.GameplayService;
 import com.betterleveling.storage.SqliteStorage;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.storage.LevelResource;
-import net.neoforged.fml.ModList;
-import net.neoforged.neoforge.common.NeoForge;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+//? if neoforge {
+import net.neoforged.fml.ModList;
+import net.neoforged.neoforge.common.NeoForge;
+//?} else {
+/*import net.fabricmc.loader.api.FabricLoader;
+*///?}
 
 import java.nio.file.Path;
 import java.time.Clock;
@@ -33,6 +37,7 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Objects;
 import java.util.concurrent.Executor;
+import java.util.function.Predicate;
 
 /** One running server's wiring and lifecycle; CONTRACTS.md section 13. */
 public final class BetterLevelingRuntime implements ServerContext {
@@ -88,16 +93,15 @@ public final class BetterLevelingRuntime implements ServerContext {
         rules = buildRules(startConfig);
 
         integrations = ActiveIntegrations.wire(server, startConfig.integrations(), this::dispatch,
-                new IntegrationGate(ModList.get()::isLoaded));
+                new IntegrationGate(modLoaded()));
         undo.push(new Step("close integrations", integrations::close));
         IntegrationStatus status = integrations.status();
 
         presentation = new Presentation(server, this::rules);
+        //? if neoforge {
         NeoForge.EVENT_BUS.register(presentation);
-        undo.push(new Step("close presentation", () -> {
-            NeoForge.EVENT_BUS.unregister(presentation);
-            presentation.close();
-        }));
+        //?}
+        undo.push(new Step("close presentation", this::closePresentation));
 
         GameplayService created = new GameplayService(storage, mainThread, clock, rules,
                 new ServicePorts(integrations.coins(), presentation, integrations.chunkPerks(),
@@ -136,10 +140,22 @@ public final class BetterLevelingRuntime implements ServerContext {
         }
         new Step("close integrations", integrations::close).runQuietly();
         new Step("stop service", current::stop).runQuietly();
-        new Step("close presentation", () -> {
-            NeoForge.EVENT_BUS.unregister(presentation);
-            presentation.close();
-        }).runQuietly();
+        new Step("close presentation", this::closePresentation).runQuietly();
+    }
+
+    private void closePresentation() {
+        //? if neoforge {
+        NeoForge.EVENT_BUS.unregister(presentation);
+        //?}
+        presentation.close();
+    }
+
+    private static Predicate<String> modLoaded() {
+        //? if neoforge {
+        return ModList.get()::isLoaded;
+        //?} else {
+        /*return FabricLoader.getInstance()::isModLoaded;
+        *///?}
     }
 
     /** ServerStoppedEvent. */
@@ -183,6 +199,11 @@ public final class BetterLevelingRuntime implements ServerContext {
 
     boolean running() {
         return !stopped;
+    }
+
+    /** Game-event handlers for player-facing output; on Fabric they are reached through the running runtime. */
+    public Presentation presentation() {
+        return presentation;
     }
 
     @Override

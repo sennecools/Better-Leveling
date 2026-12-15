@@ -13,7 +13,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(targets = "dev.ftb.mods.ftbessentials.util.SavedTeleportManager$HomeManager", remap = false)
 public abstract class HomeManagerMixin {
 
-    @Inject(method = "getMaxSize(Lnet/minecraft/server/level/ServerPlayer;)I", at = @At("RETURN"),
+    // Name-only: on production Fabric the descriptor is intermediary; the plugin requires exactly one getMaxSize.
+    @Inject(method = "getMaxSize", at = @At("RETURN"),
             cancellable = true, require = 0, remap = false)
     private void betterleveling$addLevelHomes(ServerPlayer player, CallbackInfoReturnable<Integer> cir) {
         int bonus = player == null ? 0 : HomeLimitHook.bonus(player.getUUID());

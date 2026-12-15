@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "id": "${mod_id}",
+  "version": "${mod_version}",
+  "name": "${mod_name}",
+  "description": "${mod_description}",
+  "authors": [
+    "sennecools"
+  ],
+  "contact": {
+    "homepage": "https://github.com/sennecools/Better-Leveling",
+    "sources": "https://github.com/sennecools/Better-Leveling",
+    "issues": "https://github.com/sennecools/Better-Leveling/issues"
+  },
+  "license": "${mod_license}",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.betterleveling.runtime.BetterLevelingMod"
+    ]
+  },
+  "mixins": [
+    "betterleveling.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=${fabric_loader_version}",
+    "fabric-api": "*",
+    "minecraft": "${minecraft_version_range}"
+  },
+  "suggests": {
+    "simpleeconomy": ">=${simpleeconomy_version}",
+    "ftbquests": "*",
+    "ftbchunks": "*",
+    "ftbessentials": "*",
+    "cobblemon": "*"
+  }
+}

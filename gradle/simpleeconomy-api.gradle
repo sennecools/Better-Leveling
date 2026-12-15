@@ -1,0 +1,44 @@
+// Compile/test-only SimpleEconomy API: -Psimpleeconomy_jar, else sibling build, else gradle/api snapshot (see its README).
+
+def siblingJar = rootProject.file('../SimpleEconomy/versions/1.21.1-neoforge/build/libs/simpleeconomy-neoforge-1.21.1-2.0.0.jar')
+def snapshotDir = rootProject.file('gradle/api/simpleeconomy/java')
+
+pluginManager.withPlugin('java') {
+    def override = providers.gradleProperty('simpleeconomy_jar').orNull
+    def sourceJar = null
+    if (override != null) {
+        sourceJar = rootProject.file(override)
+        if (!sourceJar.isFile()) {
+            throw new GradleException("simpleeconomy_jar points to ${sourceJar}, which does not exist")
+        }
+    } else if (siblingJar.isFile()) {
+        sourceJar = siblingJar
+    }
+    def apiOutput = layout.buildDirectory.dir('simpleeconomy-api/classes')
+    def apiFiles
+    if (sourceJar != null) {
+        logger.info("[${project.name}] SimpleEconomy API extracted from ${sourceJar}")
+        // Only the API packages: the full mod jar would be loaded as a mod on the test runtime.
+        def extractApi = tasks.register('extractSimpleEconomyApi', Sync) {
+            from(zipTree(sourceJar)) { include 'com/simpleeconomy/api/**' }
+            into apiOutput
+        }
+        apiFiles = files(extractApi)
+    } else {
+        logger.info("[${project.name}] SimpleEconomy API from vendored snapshot ${snapshotDir}")
+        def compileApi = tasks.register('compileSimpleEconomyApi', JavaCompile) {
+            source = fileTree(snapshotDir) { include '**/*.java' }
+            classpath = files()
+            destinationDirectory = apiOutput
+            javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(21) }
+            options.release = 21
+            options.encoding = 'UTF-8'
+        }
+        apiFiles = files(compileApi)
+    }
+
+    dependencies {
+        compileOnly apiFiles
+        testImplementation apiFiles
+    }
+}

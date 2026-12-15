@@ -10,14 +10,12 @@ import com.betterleveling.core.progression.XpSource;
 import com.betterleveling.core.service.IntegrationStatus;
 import com.betterleveling.core.service.PlayerSnapshot;
 import com.betterleveling.core.service.RuleSet;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.component.ResolvableProfile;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -48,13 +46,11 @@ final class OverviewMenu extends ReadOnlyMenu {
     private ItemStack profile(PlayerSnapshot snapshot) {
         PlayerProgressionView view = snapshot.view();
         int color = context.rules().progression().starTier(view.star()).rgb();
-        ItemStack head = Icons.of(Items.PLAYER_HEAD,
+        return Icons.head(viewer.getGameProfile(),
                 Icons.text(view.formattedStar() + " ", color)
-                        .append(Icons.text(viewer.getGameProfile().getName(), Icons.WHITE)),
+                        .append(Icons.text(viewer.getScoreboardName(), Icons.WHITE)),
                 List.of(Icons.text("Level " + view.level(), Icons.GRAY),
                         Icons.text("Total XP: " + snapshot.progression().totalXp(), Icons.GRAY)));
-        head.set(DataComponents.PROFILE, new ResolvableProfile(viewer.getGameProfile()));
-        return head;
     }
 
     private ItemStack progress(PlayerSnapshot snapshot) {

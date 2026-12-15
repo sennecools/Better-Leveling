@@ -9,7 +9,11 @@ import com.betterleveling.core.service.RuleSet;
 import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
+//? if >=1.21.11 {
+/*import net.minecraft.resources.Identifier;
+*///?} else {
 import net.minecraft.resources.ResourceLocation;
+//?}
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -66,27 +70,40 @@ final class TrailEmitter {
     }
 
     private void puff(ServerPlayer owner, SimpleParticleType particle, int viewDistance) {
-        ServerLevel level = owner.serverLevel();
+        ServerLevel level = (ServerLevel) owner.level();
         double x = owner.getX();
         double y = owner.getY() + 0.2;
         double z = owner.getZ();
-        if (!rotation.puff(owner.getUUID(), level.dimension().location().toString(), x, y, z)) {
+        //? if >=1.21.11 {
+        /*String dimension = level.dimension().identifier().toString();
+        *///?} else {
+        String dimension = level.dimension().location().toString();
+        //?}
+        if (!rotation.puff(owner.getUUID(), dimension, x, y, z)) {
             return;
         }
         double maxSquared = (double) viewDistance * viewDistance;
+        boolean longRange = viewDistance > VANILLA_PARTICLE_RANGE;
         for (ServerPlayer viewer : level.players()) {
             boolean wants = viewer == owner
                     || loadouts.apply(viewer.getUUID()).enabled(CosmeticToggle.SEE_OTHER_TRAILS);
             if (wants && viewer.distanceToSqr(owner) <= maxSquared) {
-                level.sendParticles(viewer, particle, viewDistance > VANILLA_PARTICLE_RANGE, x, y, z, 2,
-                        0.2, 0.1, 0.2, 0.01);
+                //? if >=1.21.4 {
+                /*level.sendParticles(viewer, particle, longRange, false, x, y, z, 2, 0.2, 0.1, 0.2, 0.01);
+                *///?} else {
+                level.sendParticles(viewer, particle, longRange, x, y, z, 2, 0.2, 0.1, 0.2, 0.01);
+                //?}
             }
         }
     }
 
     private Optional<SimpleParticleType> particle(CosmeticDefinition def) {
-        ParticleType<?> type = BuiltInRegistries.PARTICLE_TYPE
-                .getOptional(ResourceLocation.parse(def.resourceId())).orElse(null);
+        //? if >=1.21.11 {
+        /*Identifier id = Identifier.parse(def.resourceId());
+        *///?} else {
+        ResourceLocation id = ResourceLocation.parse(def.resourceId());
+        //?}
+        ParticleType<?> type = BuiltInRegistries.PARTICLE_TYPE.getOptional(id).orElse(null);
         if (type instanceof SimpleParticleType simple) {
             return Optional.of(simple);
         }

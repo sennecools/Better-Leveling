@@ -16,6 +16,10 @@ class FtbQuestsReflectionTest {
         public List<String> names() {
             return List.of();
         }
+
+        public static boolean exists() {
+            return false;
+        }
     }
 
     @Test
@@ -32,6 +36,13 @@ class FtbQuestsReflectionTest {
         assertEquals("names", FtbQuestsReflection.method(Sample.class, "names", List.class).getName());
         assertThrows(NoSuchMethodException.class, () -> FtbQuestsReflection.method(Sample.class, "names", String.class));
         assertThrows(NoSuchMethodException.class, () -> FtbQuestsReflection.method(Sample.class, "missing", List.class));
+    }
+
+    @Test
+    void staticMethodRequiresStaticOfReturnType() throws Exception {
+        assertEquals("exists", FtbQuestsReflection.staticMethod(Sample.class, "exists", boolean.class).getName());
+        assertThrows(NoSuchMethodException.class, () -> FtbQuestsReflection.staticMethod(Sample.class, "names", List.class));
+        assertThrows(NoSuchMethodException.class, () -> FtbQuestsReflection.staticMethod(Sample.class, "exists", String.class));
     }
 
     @Test

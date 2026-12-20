@@ -1,5 +1,6 @@
 package com.betterleveling.service;
 
+import com.betterleveling.core.config.DailyConfig;
 import com.betterleveling.core.cosmetic.CosmeticCatalog;
 import com.betterleveling.core.cosmetic.CosmeticSource;
 import com.betterleveling.core.daily.DailyAssignment;
@@ -71,7 +72,7 @@ sealed interface PurchaseEffect {
         }
     }
 
-    record Reroll(LocalDate day, int slot, DailyContext context) implements PurchaseEffect {
+    record Reroll(LocalDate day, int slot, DailyContext context, boolean paid) implements PurchaseEffect {
 
         public Reroll {
             Objects.requireNonNull(day, "day");
@@ -98,7 +99,7 @@ sealed interface PurchaseEffect {
             if (!work.today().equals(day)) {
                 return ActionResult.NOT_ELIGIBLE;
             }
-            return checkReroll(work.day(), slot, work.rules().config().daily().rerollsPerDay());
+            return checkReroll(work.day(), slot, work.rules().config().daily(), paid);
         }
 
         @Override
@@ -121,7 +122,7 @@ sealed interface PurchaseEffect {
     }
 
     /** Any incomplete slot, a bonus only while no bonus of the day is completed; shared reroll limit. */
-    static ActionResult checkReroll(Optional<DailyDay> today, int slot, int rerollsPerDay) {
+    static ActionResult checkReroll(Optional<DailyDay> today, int slot, DailyConfig config, boolean paid) {
         if (today.isEmpty()) {
             return ActionResult.NOT_ELIGIBLE;
         }
@@ -133,7 +134,10 @@ sealed interface PurchaseEffect {
         if (assignment.get().completed() || (assignment.get().bonus() && PlayerWork.bonusCompleted(day))) {
             return ActionResult.NOT_ELIGIBLE;
         }
-        return day.rerollsUsed() >= rerollsPerDay ? ActionResult.LIMIT_REACHED : ActionResult.SUCCESS;
+        if (day.rerollsUsed() >= config.totalRerollsPerDay()) {
+            return ActionResult.LIMIT_REACHED;
+        }
+        return paid && config.isFreeReroll(day.rerollsUsed()) ? ActionResult.NOT_ELIGIBLE : ActionResult.SUCCESS;
     }
 
     /** Rebuilds the effect of a journaled withdraw for crash recovery; empty for deposits or unparsable rows. */
@@ -144,7 +148,7 @@ sealed interface PurchaseEffect {
                 case REROLL_PURCHASE -> {
                     int split = row.target().lastIndexOf(':');
                     yield Optional.of(new Reroll(LocalDate.parse(row.target().substring(0, split)),
-                            Integer.parseInt(row.target().substring(split + 1)), contexts.apply(row.player())));
+                            Integer.parseInt(row.target().substring(split + 1)), contexts.apply(row.player()), true));
                 }
                 case BONUS_PURCHASE, MILESTONE_REWARD, CHALLENGE_REWARD, REFUND -> Optional.empty();
             };

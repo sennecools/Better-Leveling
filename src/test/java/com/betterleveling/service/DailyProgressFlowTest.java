@@ -48,7 +48,7 @@ class DailyProgressFlowTest {
 
     private static RuleSet rules(List<ChallengeTemplate> templates) {
         BetterLevelingConfig d = BetterLevelingConfig.defaults();
-        DailyConfig daily = new DailyConfig("UTC", templates.size() - 1, 1, 0, 0, 0, 0, 0, 7, templates);
+        DailyConfig daily = new DailyConfig("UTC", templates.size() - 1, 1, 1, 0, 0, 0, 0, 0, 7, templates);
         BetterLevelingConfig cfg = new BetterLevelingConfig(1, d.progression(), d.xp(), daily, d.cosmetics(),
                 d.presentation(), d.integrations(), d.storage());
         return new RuleSet(cfg, new ConfiguredProgressionRules(cfg), new ConfiguredCosmeticCatalog(cfg.cosmetics()),

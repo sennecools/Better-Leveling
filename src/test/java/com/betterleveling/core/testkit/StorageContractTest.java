@@ -113,6 +113,25 @@ public abstract class StorageContractTest {
     }
 
     @Test
+    void loginStreakCountsConsecutiveLoginDays() {
+        createPlayer(ALICE, "Alice");
+        storage.transactionBlocking("test", tx -> {
+            tx.xpLedger().add(ALICE, TestClocks.TODAY, XpSource.LOGIN, 20, 1);
+            tx.xpLedger().add(ALICE, TestClocks.TODAY.minusDays(1), XpSource.LOGIN, 20, 1);
+            tx.xpLedger().add(ALICE, TestClocks.TODAY.minusDays(2), XpSource.LOGIN, 20, 1);
+            tx.xpLedger().add(ALICE, TestClocks.TODAY.minusDays(4), XpSource.LOGIN, 20, 1);
+            tx.xpLedger().add(ALICE, TestClocks.TODAY.minusDays(3), XpSource.QUEST, 10, 1);
+            return null;
+        });
+        assertEquals(3, (int) storage.transactionBlocking("test",
+                tx -> tx.xpLedger().loginStreak(ALICE, TestClocks.TODAY)));
+        assertEquals(3, (int) storage.transactionBlocking("test",
+                tx -> tx.xpLedger().loginStreak(ALICE, TestClocks.TODAY.plusDays(1))));
+        assertEquals(0, (int) storage.transactionBlocking("test",
+                tx -> tx.xpLedger().loginStreak(ALICE, TestClocks.TODAY.plusDays(2))));
+    }
+
+    @Test
     void questPayoutIsUniquePerPlayerAndQuest() {
         createPlayer(ALICE, "Alice");
         createPlayer(BOB, "Bob");

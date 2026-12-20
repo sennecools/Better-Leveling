@@ -23,7 +23,7 @@ unlock rewards and cosmetics as they level up. Everything is a chest menu.
 
 - **100 levels**, with a new star rank every 10 levels.
 - **XP from playing:** logins, active (non-AFK) time, mining and combat, with daily caps to limit grinding.
-- **Daily challenges:** three a day plus a bonus, with rerolls.
+- **Daily challenges:** three a day plus a bonus, with one free daily reroll and paid rerolls after it.
 - **Cosmetics:** titles, badges, name gradients, particle trails, level-up effects and join, leave and death messages.
 - **Level rewards:** cosmetics, coins, extra claim chunks and extra homes.
 - **Configurable:** XP values, the level curve, challenges, rewards and the cosmetic catalog are all in the config.
@@ -45,6 +45,7 @@ On Fabric, names in chat and the tab list are not decorated, and detection of pl
 | Command | What it does |
 |---|---|
 | `/level` | Your level, XP and next reward |
+| `/today` | Today's summary: daily claim, streak, remaining XP and challenges |
 | `/dailies` | Today's challenges, rerolls and tracking |
 | `/wardrobe` | Buy and equip cosmetics |
 | `/level perks audit [player]` | Check granted chunk perks |

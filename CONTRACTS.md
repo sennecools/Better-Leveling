@@ -245,7 +245,9 @@ CREATE INDEX idx_coin_pending ON coin_transactions(status, created_at);
 CREATE INDEX idx_coin_player ON coin_transactions(player_uuid, purpose, created_at);
 ```
 Mapping: record components map 1:1 to the columns named alike; booleans are `0/1`; enums by `name()`; dates ISO.
-`DailyDay.bonusPurchased` is derived from its assignments (not stored). `cosmetic_toggles` holds only **disabled**
+`DailyDay.bonusPurchased` is derived from its assignments (not stored). `XpLedgerRepository.loginStreak` counts
+consecutive game days ending today or yesterday with at least one `LOGIN` ledger event (including 0-XP claims).
+`cosmetic_toggles` holds only **disabled**
 toggles; `saveLoadout` deletes and reinserts that player's `cosmetics_loadout` and `cosmetic_toggles` rows.
 `DailyRepository.save` upserts `daily_days` and replaces all assignments of that day. `CoinTransactionRepository.update`
 writes only `status`, `attempts`, `updated_at`. Orderings are those stated in the repository Javadoc.
@@ -349,7 +351,9 @@ public final class ConfiguredDailyPlanner implements core.daily.DailyPlanner {
   `IllegalArgumentException`. Regular slot: weighted draw of a supported template not present in `day`, else any
   generic template different from the current one. Bonus slot (keeps `bonus = true`): a uniformly drawn frontier
   quest not shown in `day`, else a generic template not present in `day`, else any generic template different from
-  the current one.
+  the current one. The daily reroll limit is `freeRerollsPerDay + rerollsPerDay`: the first `freeRerollsPerDay`
+  rerolls are free, and `rerollsPerDay` counts the paid rerolls after them (defaults 1 free + 1 paid at
+  `rerollPrice` 5 000 minor units).
 - `bonus(day)`: one extra bonus choice by the bonus-slot rule at slot `max(picksPerDay, highest slot + 1)`; the
   service no longer calls it.
 - `apply(day, event)`: for each incomplete assignment whose type is in `DailyPlanner.matchableBy(event)`:
@@ -487,7 +491,7 @@ public final class GameplayService implements LevelingService, GameplayEventSink
 
 ### 12.2 Caches and start
 - One `volatile` immutable state: all players' `ProgressionRecord`, `Loadout`, owned cosmetics and built view
-  (`ProgressionViews.build`); online players' today `DailyDay` and `DailyXpTotals`; lowercase-name index. Replaced
+  (`ProgressionViews.build`); online players' today `DailyDay`, `DailyXpTotals` and login streak; lowercase-name index. Replaced
   only in `afterCommit`. `snapshot`, `view`, `findPlayer` and the API read it from any thread.
 - `start()`: `transactionBlocking` prune (`xp_daily_ledger` before `today - storage.ledgerRetentionDays`,
   `daily_days` before `today - daily.retentionDays`), load all players, build views; then retry pending coin rows
@@ -527,10 +531,12 @@ storage failures → `UNAVAILABLE`/`FAILED`; after `stop()` → `UNAVAILABLE`.
 - `equip(id)`: unknown → UNKNOWN_TARGET; `!canEquip` → NOT_ELIGIBLE; already equipped → ALREADY_DONE. `unequip`,
   `setToggle` analogous. All publish `PlayerStateChanged`.
 - `rerollDaily(slot)`: any regular or bonus slot. Player offline or no today → NOT_ELIGIBLE; slot missing → INVALID;
-  completed, or a bonus slot once a bonus of the day is completed → NOT_ELIGIBLE; `rerollsUsed >= rerollsPerDay`
-  → LIMIT_REACHED (one shared limit and `rerollPrice` for all slots); price 0 or standalone → direct tx, else
-  withdraw flow. Effect: `planner.reroll` with a fresh main-thread `DailyContext` (as on join) and salt
-  `rerollsUsed + 1`, then `rerollsUsed + 1`, `DailyUpdated`.
+  completed, or a bonus slot once a bonus of the day is completed → NOT_ELIGIBLE; `rerollsUsed >=
+  freeRerollsPerDay + rerollsPerDay` → LIMIT_REACHED (one shared limit for all slots). The first
+  `freeRerollsPerDay` rerolls of the day are free and move no coins; later rerolls use `rerollPrice` (0 or standalone
+  → direct tx, else withdraw flow; a paid reroll that becomes free before applying is refunded). Effect:
+  `planner.reroll` with a fresh main-thread `DailyContext` (as on join) and salt `rerollsUsed + 1`, then
+  `rerollsUsed + 1`, `DailyUpdated`.
 - `purchaseBonusChallenge`: bonus choices are generated automatically (§8) and never bought: offline or no today →
   NOT_ELIGIBLE, otherwise ALREADY_DONE; no coins move, `bonusPrice` is unused.
 - Admin (no caps, no permission checks here — commands check):
@@ -660,7 +666,7 @@ public final class BetterLevelingCommands {
 }
 public final class Permissions { /* NeoForge PermissionAPI Boolean nodes */ }
 ```
-Nodes: `betterleveling.level`, `betterleveling.dailies`, `betterleveling.wardrobe`, `betterleveling.perks.self`
+Nodes: `betterleveling.level`, `betterleveling.today`, `betterleveling.dailies`, `betterleveling.wardrobe`, `betterleveling.perks.self`
 (default true); `betterleveling.perks.others`, `betterleveling.admin`, `betterleveling.reload` (default permission
 level 2). Console is always allowed. Commands resolve `ServerContextHolder.current()` at execution.
 
@@ -668,7 +674,8 @@ level 2). Console is always allowed. Commands resolve `ServerContextHolder.curre
 |---|---|
 | `/level` | overview menu |
 | `/level perks audit [player]`, `/level perks reconcile [player]` | `auditPerks` / `reconcilePerks`; other players need `perks.others` |
-| `/dailies` | dailies menu: progress, the bonus choices (first completed one pays; the rest show as closed), reroll of any incomplete slot (shared limit/price), track/untrack (`ChallengeTracker`); no bonus purchase |
+| `/today` | unified summary menu: daily login claim and streak, remaining daily XP and XP to next level, reset timer, daily challenges and rerolls; links to `/dailies` |
+| `/dailies` | dailies menu: progress, the bonus choices (first completed one pays; the rest show as closed), reroll of any incomplete slot (free rerolls first, then paid, shared limit), track/untrack (`ChallengeTracker`); no bonus purchase |
 | `/wardrobe` | every catalog cosmetic: owned/locked/price, purchase, equip/unequip, toggles |
 | `/betterleveling reload` | `ServerContext.reload()` |
 | `/leveladmin addxp <player> <amount>`, `setlevel <player> <level>`, `grantcosmetic <player> <cosmeticId>`, `resetdailies <player>` | admin actions |

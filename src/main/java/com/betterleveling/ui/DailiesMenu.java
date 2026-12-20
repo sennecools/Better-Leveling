@@ -43,10 +43,13 @@ final class DailiesMenu extends ReadOnlyMenu {
         }
         DailyConfig config = context.rules().config().daily();
         Optional<String> paused = ProgressGate.pausedNotice(viewer);
+        int freeUsed = Math.min(day.rerollsUsed(), config.freeRerollsPerDay());
+        int paidUsed = Math.max(0, day.rerollsUsed() - config.freeRerollsPerDay());
         List<Component> header = new ArrayList<>(List.of(
                 Icons.text("Day: " + day.day(), Icons.GRAY),
                 Icons.text("Resets in " + UiText.untilReset(context.clock().instant(), config.zone()), Icons.GRAY),
-                Icons.text("Rerolls used: " + day.rerollsUsed() + " / " + config.rerollsPerDay(), Icons.GRAY)));
+                Icons.text("Free rerolls: " + freeUsed + " / " + config.freeRerollsPerDay(), Icons.GRAY),
+                Icons.text("Paid rerolls: " + paidUsed + " / " + config.rerollsPerDay(), Icons.GRAY)));
         paused.ifPresent(notice -> header.add(Icons.text(notice, Icons.RED)));
         put(4, Icons.of(Items.CLOCK, Icons.text("Daily Challenges", Icons.YELLOW), header));
 
@@ -113,19 +116,20 @@ final class DailiesMenu extends ReadOnlyMenu {
     }
 
     private void reroll(int slot, DailyDay day, DailyAssignment assignment, DailyConfig config) {
-        if (config.rerollsPerDay() == 0 || assignment.completed()) {
+        if (config.totalRerollsPerDay() == 0 || assignment.completed()) {
             return;
         }
-        if (day.rerollsUsed() >= config.rerollsPerDay()) {
+        if (day.rerollsUsed() >= config.totalRerollsPerDay()) {
             put(slot, Icons.of(Items.GRAY_DYE, Icons.text("No rerolls left", Icons.GRAY), List.of()));
             return;
         }
-        long price = price(config.rerollPrice());
+        boolean free = config.isFreeReroll(day.rerollsUsed());
+        long price = free ? 0 : price(config.rerollPrice());
         RerollOffer offer = new RerollOffer(day.day(), assignment.slot(), assignment.templateId(), assignment.target(),
                 day.rerollsUsed(), price);
         boolean armed = confirm.armed(offer, tick());
         ItemStack icon = Icons.of(Items.ENDER_PEARL, Icons.text("Reroll", Icons.AQUA), List.of(
-                cost(price),
+                Icons.text(free ? "Cost: free (daily free reroll)" : costText(price), Icons.GOLD),
                 Icons.text("Progress on this challenge is lost", Icons.GRAY),
                 Icons.text(armed ? "Click again to confirm" : "Click to reroll", armed ? Icons.RED : Icons.YELLOW)));
         button(slot, armed ? Icons.glint(icon) : icon, () -> {
@@ -144,11 +148,11 @@ final class DailiesMenu extends ReadOnlyMenu {
         return context.integrations().simpleEconomy() ? configured : 0;
     }
 
-    private Component cost(long price) {
-        return Icons.text(price == 0 ? "Cost: free" : "Cost: " + context.coins().format(price), Icons.GOLD);
+    private String costText(long price) {
+        return price == 0 ? "Cost: free" : "Cost: " + context.coins().format(price);
     }
 
-    private static Item item(ChallengeType type) {
+    static Item item(ChallengeType type) {
         return switch (type) {
             case CRAFT_ITEM -> Items.CRAFTING_TABLE;
             case OBTAIN_ITEM -> Items.CHEST;

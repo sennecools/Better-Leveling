@@ -57,8 +57,8 @@ class ConfiguredDailyPlannerTest {
     private static BetterLevelingConfig withDaily(int picks, int questWeight, long challengeCoins, long bonusCoins,
                                                   List<ChallengeTemplate> templates) {
         DailyConfig d = DEFAULTS.daily();
-        DailyConfig daily = new DailyConfig(d.resetZone(), picks, d.rerollsPerDay(), d.rerollPrice(), d.bonusPrice(),
-                challengeCoins, bonusCoins, questWeight, d.retentionDays(), templates);
+        DailyConfig daily = new DailyConfig(d.resetZone(), picks, d.rerollsPerDay(), d.freeRerollsPerDay(),
+                d.rerollPrice(), d.bonusPrice(), challengeCoins, bonusCoins, questWeight, d.retentionDays(), templates);
         return new BetterLevelingConfig(DEFAULTS.configVersion(), DEFAULTS.progression(), DEFAULTS.xp(), daily,
                 DEFAULTS.cosmetics(), DEFAULTS.presentation(), DEFAULTS.integrations(), DEFAULTS.storage());
     }

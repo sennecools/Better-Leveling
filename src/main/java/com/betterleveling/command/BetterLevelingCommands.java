@@ -69,6 +69,9 @@ public final class BetterLevelingCommands {
                         .requires(BetterLevelingCommands::mayUsePerks)
                         .then(perks("audit", false))
                         .then(perks("reconcile", true))));
+        dispatcher.register(literal("today")
+                .requires(source -> Permissions.has(source, Permissions.TODAY))
+                .executes(context -> open(context.getSource(), MenuScreen.TODAY)));
         dispatcher.register(literal("dailies")
                 .requires(source -> Permissions.has(source, Permissions.DAILIES))
                 .executes(context -> open(context.getSource(), MenuScreen.DAILIES)));
@@ -95,6 +98,7 @@ public final class BetterLevelingCommands {
     private static Permissions.Node node(MenuScreen screen) {
         return switch (screen) {
             case OVERVIEW -> Permissions.LEVEL;
+            case TODAY -> Permissions.TODAY;
             case DAILIES -> Permissions.DAILIES;
             case WARDROBE -> Permissions.WARDROBE;
         };

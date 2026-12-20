@@ -313,6 +313,7 @@ class GameplayServiceTest {
                     "title_shop", 500, tx.now()));
             tx.coinTransactions().insertIfAbsent(CoinTransaction.pending(unsent, P, CoinPurpose.REROLL_PURCHASE,
                     TestClocks.TODAY + ":1", ServiceFakes.REROLL_PRICE, tx.now()));
+            tx.dailies().save(tx.dailies().find(P, TestClocks.TODAY).orElseThrow().withRerollsUsed(1));
             return null;
         });
         coins.withdraw(P, 500, "crash", charged).join();
@@ -326,7 +327,7 @@ class GameplayServiceTest {
         assertTrue(second.snapshot(P).orElseThrow().owned().stream()
                 .map(OwnedCosmetic::cosmeticId).anyMatch("title_shop"::equals));
         DailyDay day = storage.transactionBlocking("t", tx -> tx.dailies().find(P, TestClocks.TODAY)).orElseThrow();
-        assertEquals(1, day.rerollsUsed());
+        assertEquals(2, day.rerollsUsed());
         assertEquals("obtain_any", day.slot(1).orElseThrow().templateId());
     }
 
@@ -356,12 +357,33 @@ class GameplayServiceTest {
         assertEquals(1, day.rerollsUsed());
         assertTrue(day.slot(3).orElseThrow().bonus());
         assertEquals("obtain_any", day.slot(3).orElseThrow().templateId());
+        assertEquals(1000 + ServiceFakes.CHALLENGE_COINS, coins.balance(P));
+        assertTrue(rows(CoinPurpose.REROLL_PURCHASE).isEmpty());
+        assertEquals(ActionResult.SUCCESS, result(service.rerollDaily(P, 1)));
+        day = today(service);
+        assertEquals(2, day.rerollsUsed());
+        assertEquals("obtain_any", day.slot(1).orElseThrow().templateId());
         assertEquals(1000 + ServiceFakes.CHALLENGE_COINS - ServiceFakes.REROLL_PRICE, coins.balance(P));
-        assertEquals(ActionResult.LIMIT_REACHED, result(service.rerollDaily(P, 1)));
+        assertEquals(CoinTxStatus.COMPLETED, rows(CoinPurpose.REROLL_PURCHASE).get(0).status());
+        assertEquals(ActionResult.LIMIT_REACHED, result(service.rerollDaily(P, 2)));
         assertEquals(ActionResult.ALREADY_DONE, result(service.purchaseBonusChallenge(P)));
         service.accept(new GameplayEvent.PlayerLeft(P));
-        assertEquals(ActionResult.NOT_ELIGIBLE, result(service.rerollDaily(P, 1)));
+        assertEquals(ActionResult.NOT_ELIGIBLE, result(service.rerollDaily(P, 2)));
         assertEquals(ActionResult.NOT_ELIGIBLE, result(service.purchaseBonusChallenge(P)));
+    }
+
+    @Test
+    void loginStreakCountsConsecutiveDays() {
+        GameplayService service = joined(STANDALONE);
+        assertEquals(1, snap(service).loginStreak());
+        service.accept(new GameplayEvent.PlayerLeft(P));
+        clock.advance(Duration.ofDays(1));
+        service.accept(new GameplayEvent.PlayerJoined(P, "Alex"));
+        assertEquals(2, snap(service).loginStreak());
+        service.accept(new GameplayEvent.PlayerLeft(P));
+        clock.advance(Duration.ofDays(2));
+        service.accept(new GameplayEvent.PlayerJoined(P, "Alex"));
+        assertEquals(1, snap(service).loginStreak());
     }
 
     @Test

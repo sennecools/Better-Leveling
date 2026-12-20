@@ -299,8 +299,8 @@ final class PlayerWork {
         if (announceState || recordDirty || loadoutDirty) {
             feedback.add(new Feedback.PlayerStateChanged(player, entry.view(), entry.loadout()));
         }
-        return new Commit(entry, new ServiceState.OnlineEntry(day, totals), feedback, deposits,
-                record.level() != startLevel);
+        return new Commit(entry, new ServiceState.OnlineEntry(day, totals,
+                tx.xpLedger().loginStreak(player, today)), feedback, deposits, record.level() != startLevel);
     }
 
     /** What one committed PlayerWork changed. */

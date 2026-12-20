@@ -25,6 +25,7 @@ public final class Menus {
         player.openMenu(new SimpleMenuProvider((containerId, inventory, ignored) -> {
             ReadOnlyMenu menu = switch (screen) {
                 case OVERVIEW -> new OverviewMenu(containerId, inventory, context, player, access);
+                case TODAY -> new TodayMenu(containerId, inventory, context, player, access);
                 case DAILIES -> new DailiesMenu(containerId, inventory, context, player, access);
                 case WARDROBE -> new WardrobeMenu(containerId, inventory, context, player, access);
             };

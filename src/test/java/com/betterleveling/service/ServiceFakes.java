@@ -54,7 +54,7 @@ final class ServiceFakes {
 
     static RuleSet rules() {
         BetterLevelingConfig d = BetterLevelingConfig.defaults();
-        DailyConfig daily = new DailyConfig("UTC", 3, 1, REROLL_PRICE, 999, CHALLENGE_COINS, BONUS_COINS, 15, 7,
+        DailyConfig daily = new DailyConfig("UTC", 3, 1, 1, REROLL_PRICE, 999, CHALLENGE_COINS, BONUS_COINS, 15, 7,
                 d.daily().templates());
         BetterLevelingConfig config = new BetterLevelingConfig(1, d.progression(), d.xp(), daily, d.cosmetics(),
                 d.presentation(), d.integrations(), d.storage());

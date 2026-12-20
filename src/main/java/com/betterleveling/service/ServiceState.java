@@ -45,11 +45,14 @@ record ServiceState(Map<UUID, PlayerEntry> players, Map<UUID, OnlineEntry> onlin
         }
     }
 
-    record OnlineEntry(Optional<DailyDay> today, DailyXpTotals xpToday) {
+    record OnlineEntry(Optional<DailyDay> today, DailyXpTotals xpToday, int loginStreak) {
 
         OnlineEntry {
             Objects.requireNonNull(today, "today");
             Objects.requireNonNull(xpToday, "xpToday");
+            if (loginStreak < 0) {
+                throw new IllegalArgumentException("loginStreak must not be negative");
+            }
         }
     }
 
@@ -79,7 +82,8 @@ record ServiceState(Map<UUID, PlayerEntry> players, Map<UUID, OnlineEntry> onlin
         OnlineEntry live = online.get(player);
         return Optional.of(new PlayerSnapshot(entry.record(), entry.view(), entry.loadout(), entry.owned(),
                 live == null ? Optional.empty() : live.today(),
-                live == null ? Optional.empty() : Optional.of(live.xpToday())));
+                live == null ? Optional.empty() : Optional.of(live.xpToday()),
+                live == null ? 0 : live.loginStreak()));
     }
 
     Optional<UUID> find(String name) {

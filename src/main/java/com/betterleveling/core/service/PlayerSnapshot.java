@@ -11,9 +11,10 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Committed state of one player; today and xpToday are only loaded while the player is online. */
+/** Committed state of one player; today, xpToday and loginStreak are only loaded while the player is online. */
 public record PlayerSnapshot(ProgressionRecord progression, PlayerProgressionView view, Loadout loadout,
-                             List<OwnedCosmetic> owned, Optional<DailyDay> today, Optional<DailyXpTotals> xpToday) {
+                             List<OwnedCosmetic> owned, Optional<DailyDay> today, Optional<DailyXpTotals> xpToday,
+                             int loginStreak) {
 
     public PlayerSnapshot {
         Objects.requireNonNull(progression, "progression");
@@ -22,5 +23,8 @@ public record PlayerSnapshot(ProgressionRecord progression, PlayerProgressionVie
         owned = List.copyOf(owned);
         Objects.requireNonNull(today, "today");
         Objects.requireNonNull(xpToday, "xpToday");
+        if (loginStreak < 0) {
+            throw new IllegalArgumentException("loginStreak must not be negative");
+        }
     }
 }

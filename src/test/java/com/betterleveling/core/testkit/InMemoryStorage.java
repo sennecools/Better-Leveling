@@ -235,6 +235,31 @@ public final class InMemoryStorage implements Storage {
                 }
 
                 @Override
+                public int loginStreak(UUID player, LocalDate today) {
+                    List<LocalDate> days = data.ledger.entrySet().stream()
+                            .filter(e -> e.getKey().player().equals(player)
+                                    && e.getKey().source() == XpSource.LOGIN
+                                    && e.getValue().events() > 0
+                                    && !e.getKey().day().isAfter(today))
+                            .map(e -> e.getKey().day())
+                            .sorted(Comparator.reverseOrder())
+                            .toList();
+                    if (days.isEmpty() || days.getFirst().isBefore(today.minusDays(1))) {
+                        return 0;
+                    }
+                    int streak = 0;
+                    LocalDate expected = days.getFirst();
+                    for (LocalDate day : days) {
+                        if (!day.equals(expected)) {
+                            break;
+                        }
+                        streak++;
+                        expected = expected.minusDays(1);
+                    }
+                    return streak;
+                }
+
+                @Override
                 public int deleteBefore(LocalDate cutoff) {
                     int before = data.ledger.size();
                     data.ledger.keySet().removeIf(k -> k.day().isBefore(cutoff));

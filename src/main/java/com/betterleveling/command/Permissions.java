@@ -20,6 +20,7 @@ public final class Permissions {
     //?}
 
     public static final Node LEVEL = everyone("level");
+    public static final Node TODAY = everyone("today");
     public static final Node DAILIES = everyone("dailies");
     public static final Node WARDROBE = everyone("wardrobe");
     public static final Node PERKS_SELF = everyone("perks.self");
@@ -50,8 +51,8 @@ public final class Permissions {
 
     //? if neoforge {
     static void register(PermissionGatherEvent.Nodes event) {
-        event.addNodes(LEVEL.handle, DAILIES.handle, WARDROBE.handle, PERKS_SELF.handle, PERKS_OTHERS.handle,
-                ADMIN.handle, RELOAD.handle);
+        event.addNodes(LEVEL.handle, TODAY.handle, DAILIES.handle, WARDROBE.handle, PERKS_SELF.handle,
+                PERKS_OTHERS.handle, ADMIN.handle, RELOAD.handle);
     }
     //?}
 

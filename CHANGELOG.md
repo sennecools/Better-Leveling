@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Every player gets one free daily reroll; the default paid reroll price is lowered to 5,000 minor units.
+- Unified `/today` menu with daily login claim and streak, remaining daily and level XP, the reset timer, and
+  today's challenges and rerolls.
+
 ## 1.0.0
 
 First release, for Minecraft 1.21.1 on NeoForge 21.1.234 or newer. Server-side only; vanilla clients can join.

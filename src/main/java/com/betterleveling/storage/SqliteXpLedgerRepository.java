@@ -8,6 +8,7 @@ import com.betterleveling.core.storage.XpLedgerRepository;
 
 import java.time.LocalDate;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -44,6 +45,35 @@ final class SqliteXpLedgerRepository implements XpLedgerRepository {
                         + "ON CONFLICT (player_uuid, day, source) DO UPDATE SET xp = xp + excluded.xp, "
                         + "events = events + excluded.events",
                 player, day, source, xp, events);
+    }
+
+    @Override
+    public int loginStreak(UUID player, LocalDate today) {
+        Objects.requireNonNull(player, "player");
+        Objects.requireNonNull(today, "today");
+        List<LocalDate> days = tx.sql().list("SELECT day FROM xp_daily_ledger "
+                        + "WHERE player_uuid = ? AND source = ? AND events > 0 AND day <= ? ORDER BY day DESC",
+                row -> Sql.date(row, "day"), player, XpSource.LOGIN, today);
+        return countStreak(days, today);
+    }
+
+    static int countStreak(List<LocalDate> descendingDays, LocalDate today) {
+        if (descendingDays.isEmpty() || descendingDays.getFirst().isBefore(today.minusDays(1))) {
+            return 0;
+        }
+        int streak = 0;
+        LocalDate expected = descendingDays.getFirst();
+        for (LocalDate day : descendingDays) {
+            if (day.isAfter(expected)) {
+                continue;
+            }
+            if (!day.equals(expected)) {
+                break;
+            }
+            streak++;
+            expected = expected.minusDays(1);
+        }
+        return streak;
     }
 
     @Override

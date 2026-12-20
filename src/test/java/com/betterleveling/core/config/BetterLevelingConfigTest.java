@@ -32,6 +32,9 @@ class BetterLevelingConfigTest {
         assertEquals(List.of(2L, 5L, 10L, 15L, 25L), cfg.xp().quests().tierXp());
         assertEquals(3, cfg.daily().picksPerDay());
         assertEquals(1, cfg.daily().rerollsPerDay());
+        assertEquals(1, cfg.daily().freeRerollsPerDay());
+        assertEquals(2, cfg.daily().totalRerollsPerDay());
+        assertEquals(5_000, cfg.daily().rerollPrice());
         assertTrue(cfg.daily().templates().stream().noneMatch(t -> t.type() == ChallengeType.COMPLETE_QUEST));
         assertEquals(20, cfg.progression().milestones().size());
     }

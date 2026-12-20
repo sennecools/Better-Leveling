@@ -2,6 +2,7 @@ package com.betterleveling.service;
 
 import com.betterleveling.api.PlayerProgressionView;
 import com.betterleveling.api.internal.ProgressionViewSource;
+import com.betterleveling.core.config.DailyConfig;
 import com.betterleveling.core.cosmetic.CosmeticCatalog;
 import com.betterleveling.core.cosmetic.CosmeticCategory;
 import com.betterleveling.core.cosmetic.CosmeticDefinition;
@@ -397,13 +398,15 @@ public final class GameplayService implements LevelingService, GameplayEventSink
         }
         Optional<DailyDay> today = onlineToday(player);
         RuleSet ruleSet = rules;
-        ActionResult valid = PurchaseEffect.checkReroll(today, slot, ruleSet.config().daily().rerollsPerDay());
+        DailyConfig daily = ruleSet.config().daily();
+        ActionResult valid = PurchaseEffect.checkReroll(today, slot, daily, false);
         if (valid != ActionResult.SUCCESS) {
             return done(valid);
         }
-        PurchaseEffect effect = new PurchaseEffect.Reroll(today.get().day(), slot, context(player));
-        long price = ruleSet.config().daily().rerollPrice();
-        if (price == 0 || !economy()) {
+        boolean paid = !daily.isFreeReroll(today.get().rerollsUsed()) && economy() && daily.rerollPrice() > 0;
+        PurchaseEffect effect = new PurchaseEffect.Reroll(today.get().day(), slot, context(player), paid);
+        long price = paid ? daily.rerollPrice() : 0;
+        if (!paid) {
             return action("reroll", player, effect::checkAndApply);
         }
         return purchase(player, effect, price);

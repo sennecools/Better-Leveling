@@ -24,7 +24,10 @@ import com.betterleveling.core.service.IntegrationStatus;
 import com.betterleveling.core.service.PlayerSnapshot;
 import com.betterleveling.core.service.RuleSet;
 import com.betterleveling.core.service.ServicePorts;
+import com.betterleveling.core.storage.Storage;
 import com.betterleveling.core.storage.StorageException;
+import com.betterleveling.core.storage.StorageState;
+import com.betterleveling.core.storage.TxWork;
 import com.betterleveling.core.testkit.FakeChunkPerkPort;
 import com.betterleveling.core.testkit.FakeCoinGateway;
 import com.betterleveling.core.testkit.InMemoryStorage;
@@ -64,7 +67,11 @@ class GameplayServiceTest {
     }
 
     private GameplayService start(IntegrationStatus status, CoinGateway gateway) {
-        GameplayService service = new GameplayService(storage, Runnable::run, clock, rules,
+        return start(storage, status, gateway);
+    }
+
+    private GameplayService start(Storage backing, IntegrationStatus status, CoinGateway gateway) {
+        GameplayService service = new GameplayService(backing, Runnable::run, clock, rules,
                 new ServicePorts(gateway, feedback, chunks, p -> List.copyOf(frontier), status));
         service.start();
         return service;
@@ -82,6 +89,71 @@ class GameplayServiceTest {
 
     private static ActionResult result(CompletableFuture<ActionResult> future) {
         return future.join();
+    }
+
+    private record Deferred<T>(TxWork<T> work, CompletableFuture<T> future) {
+    }
+
+    /** Holds the first reroll transaction so a second reroll can commit before it. */
+    private static final class DeferredRerollStorage implements Storage {
+
+        private final Storage delegate;
+        private final List<Deferred<?>> pending = new ArrayList<>();
+        private boolean hold = true;
+
+        DeferredRerollStorage(Storage delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public <T> CompletableFuture<T> transaction(String operation, TxWork<T> work) {
+            if (hold && "reroll".equals(operation)) {
+                hold = false;
+                CompletableFuture<T> future = new CompletableFuture<>();
+                pending.add(new Deferred<>(work, future));
+                return future;
+            }
+            return delegate.transaction(operation, work);
+        }
+
+        void release() {
+            for (Deferred<?> deferred : pending) {
+                replay(deferred);
+            }
+            pending.clear();
+        }
+
+        @SuppressWarnings("unchecked")
+        private <T> void replay(Deferred<?> deferred) {
+            Deferred<T> typed = (Deferred<T>) deferred;
+            delegate.transaction("reroll", typed.work()).whenComplete((value, error) -> {
+                if (error != null) {
+                    typed.future().completeExceptionally(error);
+                } else {
+                    typed.future().complete(value);
+                }
+            });
+        }
+
+        @Override
+        public <T> T transactionBlocking(String operation, TxWork<T> work) {
+            return delegate.transactionBlocking(operation, work);
+        }
+
+        @Override
+        public StorageState state() {
+            return delegate.state();
+        }
+
+        @Override
+        public boolean shutdown(Duration timeout) {
+            return delegate.shutdown(timeout);
+        }
+
+        @Override
+        public void close() {
+            delegate.close();
+        }
     }
 
     private PlayerSnapshot snap(GameplayService service) {
@@ -370,6 +442,21 @@ class GameplayServiceTest {
         service.accept(new GameplayEvent.PlayerLeft(P));
         assertEquals(ActionResult.NOT_ELIGIBLE, result(service.rerollDaily(P, 2)));
         assertEquals(ActionResult.NOT_ELIGIBLE, result(service.purchaseBonusChallenge(P)));
+    }
+
+    @Test
+    void staleFreeRerollRequestIsRejected() {
+        DeferredRerollStorage gated = new DeferredRerollStorage(storage);
+        GameplayService service = start(gated, ALL, coins);
+        service.accept(new GameplayEvent.PlayerJoined(P, "Alex"));
+        CompletableFuture<ActionResult> first = service.rerollDaily(P, 1);
+        assertEquals(ActionResult.SUCCESS, result(service.rerollDaily(P, 2)));
+        gated.release();
+        assertEquals(ActionResult.NOT_ELIGIBLE, result(first));
+        DailyDay day = today(service);
+        assertEquals(1, day.rerollsUsed());
+        assertEquals("kill_any", day.slot(1).orElseThrow().templateId());
+        assertEquals("obtain_any", day.slot(2).orElseThrow().templateId());
     }
 
     @Test

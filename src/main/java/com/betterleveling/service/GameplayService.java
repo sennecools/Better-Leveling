@@ -399,12 +399,14 @@ public final class GameplayService implements LevelingService, GameplayEventSink
         Optional<DailyDay> today = onlineToday(player);
         RuleSet ruleSet = rules;
         DailyConfig daily = ruleSet.config().daily();
-        ActionResult valid = PurchaseEffect.checkReroll(today, slot, daily, false);
+        ActionResult valid = PurchaseEffect.checkReroll(today, slot, daily, false,
+                today.map(DailyDay::rerollsUsed).orElse(-1));
         if (valid != ActionResult.SUCCESS) {
             return done(valid);
         }
-        boolean paid = !daily.isFreeReroll(today.get().rerollsUsed()) && economy() && daily.rerollPrice() > 0;
-        PurchaseEffect effect = new PurchaseEffect.Reroll(today.get().day(), slot, context(player), paid);
+        int used = today.get().rerollsUsed();
+        boolean paid = !daily.isFreeReroll(used) && economy() && daily.rerollPrice() > 0;
+        PurchaseEffect effect = new PurchaseEffect.Reroll(today.get().day(), slot, context(player), paid, used);
         long price = paid ? daily.rerollPrice() : 0;
         if (!paid) {
             return action("reroll", player, effect::checkAndApply);

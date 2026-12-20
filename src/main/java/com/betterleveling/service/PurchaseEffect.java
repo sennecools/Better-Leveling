@@ -72,7 +72,8 @@ sealed interface PurchaseEffect {
         }
     }
 
-    record Reroll(LocalDate day, int slot, DailyContext context, boolean paid) implements PurchaseEffect {
+    record Reroll(LocalDate day, int slot, DailyContext context, boolean paid, int expectedRerollsUsed)
+            implements PurchaseEffect {
 
         public Reroll {
             Objects.requireNonNull(day, "day");
@@ -99,7 +100,7 @@ sealed interface PurchaseEffect {
             if (!work.today().equals(day)) {
                 return ActionResult.NOT_ELIGIBLE;
             }
-            return checkReroll(work.day(), slot, work.rules().config().daily(), paid);
+            return checkReroll(work.day(), slot, work.rules().config().daily(), paid, expectedRerollsUsed);
         }
 
         @Override
@@ -122,7 +123,8 @@ sealed interface PurchaseEffect {
     }
 
     /** Any incomplete slot, a bonus only while no bonus of the day is completed; shared reroll limit. */
-    static ActionResult checkReroll(Optional<DailyDay> today, int slot, DailyConfig config, boolean paid) {
+    static ActionResult checkReroll(Optional<DailyDay> today, int slot, DailyConfig config, boolean paid,
+                                    int expectedRerollsUsed) {
         if (today.isEmpty()) {
             return ActionResult.NOT_ELIGIBLE;
         }
@@ -130,6 +132,10 @@ sealed interface PurchaseEffect {
         Optional<DailyAssignment> assignment = day.slot(slot);
         if (assignment.isEmpty()) {
             return ActionResult.INVALID;
+        }
+        // -1 means recovery of a journaled row, whose original rerollsUsed was not persisted.
+        if (expectedRerollsUsed >= 0 && day.rerollsUsed() != expectedRerollsUsed) {
+            return ActionResult.NOT_ELIGIBLE;
         }
         if (assignment.get().completed() || (assignment.get().bonus() && PlayerWork.bonusCompleted(day))) {
             return ActionResult.NOT_ELIGIBLE;
@@ -148,7 +154,8 @@ sealed interface PurchaseEffect {
                 case REROLL_PURCHASE -> {
                     int split = row.target().lastIndexOf(':');
                     yield Optional.of(new Reroll(LocalDate.parse(row.target().substring(0, split)),
-                            Integer.parseInt(row.target().substring(split + 1)), contexts.apply(row.player()), true));
+                            Integer.parseInt(row.target().substring(split + 1)), contexts.apply(row.player()), true,
+                            -1));
                 }
                 case BONUS_PURCHASE, MILESTONE_REWARD, CHALLENGE_REWARD, REFUND -> Optional.empty();
             };

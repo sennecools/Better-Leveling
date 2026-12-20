@@ -111,10 +111,8 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
                 syncBar(player);
             }
             case Feedback.PlayerStateChanged changed -> stateChanged(player, changed);
-            case Feedback.ChallengeCompleted ignored -> {
-            }
-            case Feedback.CosmeticUnlocked ignored -> {
-            }
+            case Feedback.ChallengeCompleted completed -> challengeCompleted(player, completed.assignment());
+            case Feedback.CosmeticUnlocked unlocked -> cosmeticUnlocked(player, unlocked);
         }
     }
 
@@ -354,6 +352,26 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
                 viewer.sendSystemMessage(line);
             }
         }
+    }
+
+    private void challengeCompleted(ServerPlayer player, DailyAssignment assignment) {
+        MutableComponent line = Component.empty()
+                .append(TextGradients.colored(assignment.bonus()
+                        ? "Bonus challenge complete: " : "Daily challenge complete: ", 0x55FF55))
+                .append(TextGradients.colored(assignment.description(), 0xFFFFFF));
+        if (assignment.xpReward() > 0) {
+            line.append(TextGradients.colored(" (+" + assignment.xpReward() + " XP)", 0x55FF55));
+        }
+        player.sendSystemMessage(line);
+    }
+
+    private void cosmeticUnlocked(ServerPlayer player, Feedback.CosmeticUnlocked unlocked) {
+        String name = rules.get().cosmetics().find(unlocked.cosmeticId())
+                .map(CosmeticDefinition::displayName)
+                .orElse(unlocked.cosmeticId());
+        player.sendSystemMessage(Component.empty()
+                .append(TextGradients.colored("Cosmetic unlocked: ", 0xFFAA00))
+                .append(TextGradients.colored(name, 0x55FFFF)));
     }
 
     private void showGains(ActionBarAggregator.Summary summary) {

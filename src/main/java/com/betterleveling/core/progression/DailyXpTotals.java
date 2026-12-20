@@ -21,11 +21,11 @@ public record DailyXpTotals(LocalDate day, Map<XpSource, SourceTotal> bySource) 
         return bySource.getOrDefault(source, SourceTotal.ZERO);
     }
 
-    /** Granted XP counted against the global daily cap (every source except ADMIN). */
+    /** Granted XP counted against the global daily cap (sources with {@link XpSource#globalCapped()}). */
     public long cappedTotal() {
         long sum = 0;
         for (Map.Entry<XpSource, SourceTotal> e : bySource.entrySet()) {
-            if (e.getKey().capped()) {
+            if (e.getKey().globalCapped()) {
                 sum = Math.addExact(sum, e.getValue().xp());
             }
         }

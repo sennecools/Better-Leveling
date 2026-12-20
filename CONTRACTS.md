@@ -289,7 +289,9 @@ public final class ConfiguredProgressionRules implements core.progression.Progre
   3. QUEST: `n = today.get(QUEST).events()`; walk `quests.diminishing` bands cumulatively (default first 10 → 100%,
      next 10 → 50%, next 10 → 20%); beyond all bands → 0%. `amount = floor(amount·pct/100)`; if reduced → `DIMINISHED`.
   4. `amount = min(amount, max(0, xp.dailyCap(source) - today.get(source).xp()))`; if reduced → `SOURCE_CAP`.
-  5. `amount = min(amount, max(0, xp.globalDailyCap - today.cappedTotal()))`; if reduced → `GLOBAL_CAP`.
+  5. Only for sources with `XpSource.globalCapped()`: `amount = min(amount, max(0, xp.globalDailyCap -
+     today.cappedTotal()))`; if reduced → `GLOBAL_CAP`. `DAILY_CHALLENGE` and `DAILY_BONUS` are exempt from the
+     global cap and do not count toward `cappedTotal()`, so completed dailies always pay their source-capped reward.
   `limit` is the last step that reduced the amount (`NONE` iff granted == claim).
 - `addXp(level, xp, granted)`: add, then while `level < maxLevel && xp >= xpForNextLevel(level)` subtract and level
   up; at `maxLevel` xp becomes 0 (surplus discarded).
@@ -467,6 +469,8 @@ public final class Presentation implements core.feedback.FeedbackSink, core.feed
 - ActionBar: sum `XpGained`/`CoinsGained` per player over `actionBarAggregateTicks`, then show one line; toggle
   `XP_ACTIONBAR`. BossBar: shows the tracked slot from the latest `DailyUpdated`; hides 100 ticks after the slot
   completes; toggle `CHALLENGE_BOSSBAR`; tracking is cleared on logout.
+- Completion feedback: `ChallengeCompleted` sends the player a chat line with the challenge description and XP
+  reward; `CosmeticUnlocked` sends a chat line with the cosmetic's display name (id fallback).
 
 ## 12. Service — `com.betterleveling.service` (service lane)
 

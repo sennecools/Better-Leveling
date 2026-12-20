@@ -162,10 +162,12 @@ final class ServiceFakes {
                 amount = source;
                 limit = XpDecision.Limit.SOURCE_CAP;
             }
-            long global = Math.max(0, GLOBAL - today.cappedTotal());
-            if (global < amount) {
-                amount = global;
-                limit = XpDecision.Limit.GLOBAL_CAP;
+            if (claim.source().globalCapped()) {
+                long global = Math.max(0, GLOBAL - today.cappedTotal());
+                if (global < amount) {
+                    amount = global;
+                    limit = XpDecision.Limit.GLOBAL_CAP;
+                }
             }
             return new XpDecision(claim, amount, limit);
         }

@@ -15,4 +15,9 @@ public enum XpSource {
     public boolean capped() {
         return this != ADMIN;
     }
+
+    /** Whether this source draws from the shared global daily cap (daily challenge payouts are exempt). */
+    public boolean globalCapped() {
+        return capped() && this != DAILY_CHALLENGE && this != DAILY_BONUS;
+    }
 }

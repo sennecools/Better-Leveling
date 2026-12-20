@@ -3,6 +3,7 @@ package com.betterleveling.ui;
 import com.betterleveling.api.PlayerProgressionView;
 import com.betterleveling.bridge.ServerContext;
 import com.betterleveling.core.config.LevelMilestone;
+import com.betterleveling.core.config.ProgressionConfig;
 import com.betterleveling.core.cosmetic.CosmeticDefinition;
 import com.betterleveling.core.perk.PerkTargets;
 import com.betterleveling.core.progression.DailyXpTotals;
@@ -63,6 +64,9 @@ final class OverviewMenu extends ReadOnlyMenu {
             lore.add(Icons.text(view.xp() + " / " + view.xpForNextLevel() + " XP to level " + (view.level() + 1),
                     Icons.GRAY));
         }
+        ProgressionConfig progression = context.rules().config().progression();
+        lore.add(Icons.text(UiText.toNextStar(view.level(), view.star(), progression.levelsPerStar(),
+                progression.starTiers().size() - 1), Icons.YELLOW));
         return Icons.of(Items.EXPERIENCE_BOTTLE, Icons.text("Progress", Icons.GREEN), lore);
     }
 

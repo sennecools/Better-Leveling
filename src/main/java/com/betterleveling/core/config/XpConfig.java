@@ -7,7 +7,7 @@ import java.util.EnumMap;
 import java.util.Map;
 import java.util.Objects;
 
-/** sourceDailyCaps holds every XpSource except ADMIN; globalDailyCap applies to their sum. */
+/** sourceDailyCaps holds every XpSource except ADMIN; globalDailyCap applies to the sources with globalCapped(). */
 public record XpConfig(long globalDailyCap, Map<XpSource, Long> sourceDailyCaps, long loginXp,
                        ActiveTimeXp activeTime, QuestXp quests, long dailyChallengeXp, long dailyBonusXp,
                        MiningXp mining, CombatXp combat, CobblemonXp cobblemon) {

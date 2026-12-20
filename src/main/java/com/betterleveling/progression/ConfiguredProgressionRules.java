@@ -130,10 +130,12 @@ public final class ConfiguredProgressionRules implements ProgressionRules {
             amount = sourceRoom;
             limit = XpDecision.Limit.SOURCE_CAP;
         }
-        long globalRoom = Math.max(0, xp.globalDailyCap() - today.cappedTotal());
-        if (amount > globalRoom) {
-            amount = globalRoom;
-            limit = XpDecision.Limit.GLOBAL_CAP;
+        if (source.globalCapped()) {
+            long globalRoom = Math.max(0, xp.globalDailyCap() - today.cappedTotal());
+            if (amount > globalRoom) {
+                amount = globalRoom;
+                limit = XpDecision.Limit.GLOBAL_CAP;
+            }
         }
         return new XpDecision(claim, amount, limit);
     }

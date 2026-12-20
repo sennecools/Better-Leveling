@@ -24,6 +24,14 @@ final class UiText {
         return "|".repeat(filled) + ".".repeat(BAR_WIDTH - filled) + " " + percent + "%";
     }
 
+    static String toNextStar(int level, int star, int levelsPerStar, int maxStar) {
+        if (star >= maxStar) {
+            return "Maximum star reached";
+        }
+        int levels = (star + 1) * levelsPerStar - level;
+        return "Next star in " + levels + (levels == 1 ? " level" : " levels");
+    }
+
     static String untilReset(Instant now, ZoneId zone) {
         Instant next = now.atZone(zone).toLocalDate().plusDays(1).atStartOfDay(zone).toInstant();
         long minutes = Math.ceilDiv(Duration.between(now, next).toSeconds(), 60);

@@ -140,10 +140,23 @@ class ConfiguredProgressionRulesTest {
                 .plus(XpSource.DAILY_CHALLENGE, 105, 3)
                 .plus(XpSource.LOGIN, 20, 1)
                 .plus(XpSource.ADMIN, 10_000, 1);
-        assertEquals(345, today.cappedTotal());
-        assertDecision(55, Limit.GLOBAL_CAP, rules.decide(new XpClaim(XpSource.DAILY_BONUS, 60), 1, today));
-        DailyXpTotals full = today.plus(XpSource.MINING, 55, 30);
+        assertEquals(240, today.cappedTotal());
+        DailyXpTotals full = today.plus(XpSource.MINING, 60, 30).plus(XpSource.COMBAT, 60, 6)
+                .plus(XpSource.COBBLEMON, 40, 4);
+        assertEquals(400, full.cappedTotal());
         assertDecision(0, Limit.GLOBAL_CAP, rules.decide(new XpClaim(XpSource.COBBLEMON, 4), 1, full));
+    }
+
+    @Test
+    void dailyPayoutsAreExemptFromTheGlobalCap() {
+        DailyXpTotals passiveFull = totals().plus(XpSource.ACTIVE_TIME, 120, 24).plus(XpSource.QUEST, 160, 10)
+                .plus(XpSource.MINING, 60, 30).plus(XpSource.COBBLEMON, 60, 5);
+        assertEquals(400, passiveFull.cappedTotal());
+        assertDecision(35, Limit.NONE, rules.decide(new XpClaim(XpSource.DAILY_CHALLENGE, 35), 1, passiveFull));
+        assertDecision(60, Limit.NONE, rules.decide(new XpClaim(XpSource.DAILY_BONUS, 60), 1, passiveFull));
+        DailyXpTotals withDailies = passiveFull.plus(XpSource.DAILY_CHALLENGE, 105, 3)
+                .plus(XpSource.DAILY_BONUS, 60, 1);
+        assertEquals(400, withDailies.cappedTotal());
     }
 
     @Test

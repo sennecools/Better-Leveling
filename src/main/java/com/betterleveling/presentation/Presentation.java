@@ -307,16 +307,14 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
     }
 
     private Component decorate(ServerPlayer player, Session session, Component existing) {
-        // Another mod may build its name from the already decorated display name.
-        if (existing.getString().contains(session.view.formattedStar())) {
-            return existing;
-        }
-        RuleSet current = rules.get();
-        int starColor = current.progression().starTier(current.progression().star(session.view.level())).rgb();
         MutableComponent name = Component.empty();
-        for (NameDecor.Segment segment
-                : NameDecor.prefix(session.view, session.loadout, current.cosmetics(), starColor)) {
+        for (NameDecor.Segment segment : NameDecor.prefix(session.loadout, rules.get().cosmetics())) {
             name.append(TextGradients.gradient(segment.text(), segment.colors())).append(" ");
+        }
+        // Another mod may build its name from the already decorated display name.
+        String prefix = name.getString();
+        if (!prefix.isEmpty() && existing.getString().contains(prefix)) {
+            return existing;
         }
         String profileName = profileName(player);
         boolean plain = existing.getString().equals(profileName);

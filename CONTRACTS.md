@@ -460,7 +460,7 @@ public final class Presentation implements core.feedback.FeedbackSink, core.feed
 - Feedback order within one commit (service guarantees): `XpGained…`, `ChallengeCompleted…`, `LevelUp`,
   `CosmeticUnlocked…`, `DailyUpdated`, `PlayerStateChanged`. `CoinsGained` arrives after its deposit succeeds.
 - Name format: `PlayerEvent.NameFormat` and `PlayerEvent.TabListNameFormat` at `EventPriority.LOWEST` prepend
-  `formattedStar` (star tier color), badge, title (colors from its definition) before the **existing** display name;
+  badge, title (colors from its definition) before the **existing** display name;
   the name gradient is applied only when the existing name's `getString()` equals the profile name (keeps other
   mods' rank formatting). On `PlayerStateChanged`: `refreshDisplayName()` and `refreshTabListName()`. Respect
   `presentation.nameTags/tabListNames`.

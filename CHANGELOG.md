@@ -5,6 +5,7 @@
 - Every player gets one free daily reroll; the default paid reroll price is lowered to 5,000 minor units.
 - Unified `/today` menu with daily login claim and streak, remaining daily and level XP, the reset timer, and
   today's challenges and rerolls.
+- Names in chat, name tags and the tab list no longer start with the level star; badges, titles and name gradients stay.
 
 ## 1.0.0
 

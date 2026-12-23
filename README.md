@@ -19,6 +19,20 @@
 Better Leveling adds a progression system to your server. Players earn XP by playing, work through daily challenges and
 unlock rewards and cosmetics as they level up. Players use chest menus, so nobody has to install a client mod.
 
+## Screenshots
+
+![Tracked daily challenge on the boss bar and a chat name with a badge, title and gradient](docs/screenshots/level-in-game.png)
+
+| Level menu | Today |
+|:-:|:-:|
+| ![Level menu showing the cosmetics unlocked at the next milestone](docs/screenshots/level-menu.png) | ![Today menu with completed challenges, bonus status and rerolls left](docs/screenshots/level-today.png) |
+
+| Daily challenges | Wardrobe |
+|:-:|:-:|
+| ![Daily challenges with a progress and reward tooltip](docs/screenshots/level-daily-challenges.png) | ![Wardrobe with an equipped title](docs/screenshots/level-wardrobe.png) |
+
+Taken on Minecraft 1.21.1 with the default config and no optional mods.
+
 ## Compatibility
 
 | | What you need |
@@ -40,16 +54,6 @@ On Fabric, names in chat and the tab list are not decorated, and detection of pl
 - **Cosmetics:** titles, badges, name gradients, particle trails, level-up effects and join, leave and death messages.
 - **Level rewards:** cosmetics, coins, extra claim chunks and extra homes.
 - **Configurable:** XP values, the level curve, challenges, rewards and the cosmetic catalog are all in the config.
-
-## Screenshots
-
-| Level menu | Level and XP |
-|:-:|:-:|
-| ![Level menu with the wardrobe entry highlighted](docs/screenshots/level-menu.png) | ![Level and total XP tooltip on the player head](docs/screenshots/level-profile.png) |
-
-| Wardrobe | Daily challenges |
-|:-:|:-:|
-| ![Wardrobe with an owned cosmetic tag](docs/screenshots/level-wardrobe.png) | ![Daily challenges with a progress and reward tooltip](docs/screenshots/level-daily-challenges.png) |
 
 ## Quickstart
 

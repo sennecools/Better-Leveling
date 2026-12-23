@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
 - Every player gets one free daily reroll; the default paid reroll price is lowered to 5,000 minor units.
 - Unified `/today` menu with daily login claim and streak, remaining daily and level XP, the reset timer, and

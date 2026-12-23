@@ -5,25 +5,27 @@
 
 **Levels, daily challenges and cosmetics for NeoForge and Fabric servers.**
 
-[![Minecraft versions](https://img.shields.io/badge/minecraft-1.21%20--%201.21.11-62B47A)](https://github.com/sennecools/Better-Leveling)
-[![Loaders](https://img.shields.io/badge/loader-NeoForge%20%7C%20Fabric-F16436)](https://github.com/sennecools/Better-Leveling)
-![Side](https://img.shields.io/badge/side-server--side-4FACFE)
-[![License](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
-[![Build](https://github.com/sennecools/Better-Leveling/actions/workflows/build.yml/badge.svg)](https://github.com/sennecools/Better-Leveling/actions/workflows/build.yml)
+[![CI](https://github.com/sennecools/Better-Leveling/actions/workflows/ci.yml/badge.svg)](https://github.com/sennecools/Better-Leveling/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/sennecools/Better-Leveling?label=version&color=blue)](https://github.com/sennecools/Better-Leveling/releases)
+
+[![Minecraft 1.21 to 1.21.11](https://img.shields.io/badge/minecraft-1.21%20--%201.21.11-62B47A)](#compatibility)
+[![Loaders: NeoForge and Fabric](https://img.shields.io/badge/loader-NeoForge%20%7C%20Fabric-F16436)](#compatibility)
+[![Side: server](https://img.shields.io/badge/side-server--side-4FACFE)](#compatibility)
+[![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 
 </div>
 
 <!-- /github-only -->
 Better Leveling adds a progression system to your server. Players earn XP by playing, work through daily challenges and
-unlock rewards and cosmetics as they level up. Everything is a chest menu.
+unlock rewards and cosmetics as they level up. Players use chest menus, so nobody has to install a client mod.
 
 ## Compatibility
 
 | | What you need |
 |---|---|
 | **Side** | Server only. Players can join with a vanilla client. |
-| **Minecraft** | 1.21 to 1.21.11, with a separate JAR for each version and loader |
-| **NeoForge** | On Minecraft 1.21.1, use NeoForge 21.1.234 or newer |
+| **Minecraft** | 1.21, 1.21.1, 1.21.2, 1.21.3, 1.21.4, 1.21.5, 1.21.6, 1.21.7, 1.21.8, 1.21.9, 1.21.10 and 1.21.11, with a separate JAR for each version and loader |
+| **NeoForge** | The NeoForge line for your Minecraft version. On 1.21.1, use 21.1.234 or newer. |
 | **Fabric** | Fabric Loader 0.16.9 or newer and [Fabric API](https://modrinth.com/mod/fabric-api) |
 | **Java** | 21 |
 
@@ -34,6 +36,7 @@ On Fabric, names in chat and the tab list are not decorated, and detection of pl
 - **100 levels**, with a new star rank every 10 levels.
 - **XP from playing:** logins, active (non-AFK) time, mining and combat, with daily caps to limit grinding.
 - **Daily challenges:** three a day plus a bonus, with one free daily reroll and paid rerolls after it.
+- **One daily overview:** `/today` shows the login claim and streak, the XP you can still earn and today's challenges.
 - **Cosmetics:** titles, badges, name gradients, particle trails, level-up effects and join, leave and death messages.
 - **Level rewards:** cosmetics, coins, extra claim chunks and extra homes.
 - **Configurable:** XP values, the level curve, challenges, rewards and the cosmetic catalog are all in the config.
@@ -48,17 +51,20 @@ On Fabric, names in chat and the tab list are not decorated, and detection of pl
 |:-:|:-:|
 | ![Wardrobe with an owned cosmetic tag](docs/screenshots/level-wardrobe.png) | ![Daily challenges with a progress and reward tooltip](docs/screenshots/level-daily-challenges.png) |
 
-## Installation
+## Quickstart
 
-1. Put the JAR for your loader and Minecraft version in the server's `mods/` folder. On Fabric, add Fabric API too.
-2. Start the server once. This creates `config/betterleveling/config.json`.
-3. Edit that file if you want to change anything, then run `/betterleveling reload`.
-
-The defaults work without any changes.
+1. Put the JAR for your loader and exact Minecraft version in the server's `mods/` folder. Its name looks like
+   `betterleveling-<loader>-<minecraft version>-<mod version>.jar`. On Fabric, add Fabric API too.
+2. Start the server once. This creates `config/betterleveling/config.json`. The defaults work without any changes.
+3. Join and run `/level` for your progress, `/today` for the daily overview or `/wardrobe` for cosmetics.
+4. To change something, edit the config and run `/betterleveling reload` as an operator.
 
 ## Configuration
 
 `config/betterleveling/config.json` only needs the settings you want to change. Anything you leave out keeps its default.
+
+### Common settings
+
 This example is a complete, working file that uses the default values:
 
 ```json
@@ -127,7 +133,33 @@ This example is a complete, working file that uses the default values:
 | `ftbEssentialsHomes` | Extra homes |
 | `cobblemon` | XP and challenges for Pokémon |
 
-Good to know:
+### Custom XP values
+
+XP is set per block and per mob, by ID. This complete file raises diamond ore to 12 XP, gives XP for amethyst clusters,
+gives 3 XP for hostile mobs that are not listed and turns off XP for endermen. All other values keep their defaults:
+
+```json
+{
+  "configVersion": 1,
+  "xp": {
+    "mining": {
+      "blocks": {
+        "minecraft:diamond_ore": 12,
+        "minecraft:deepslate_diamond_ore": 12,
+        "minecraft:amethyst_cluster": 2
+      }
+    },
+    "combat": {
+      "hostileDefaultXp": 3,
+      "entities": {
+        "minecraft:enderman": 0
+      }
+    }
+  }
+}
+```
+
+### Good to know
 
 - Keep the file plain JSON, without comments or trailing commas.
 - Objects are merged with the defaults, but a list such as `milestones` or `templates` replaces the whole default list.
@@ -194,12 +226,42 @@ Part of a small set of server-side mods that work alone and pick each other up w
 
 <!-- modrinth-end -->
 
-## Building
+## Building from Source
 
-With Java 21, run `./gradlew :1.21.1-neoforge:build` (or any `<version>-<loader>` target). JARs end up in
-`versions/<target>/build/libs/`.
+You need a Java 21 JDK. Every target is named `<minecraft version>-<loader>`, such as `1.21.1-neoforge` or
+`1.21.11-fabric`.
 
-Other mods can read player levels through the `com.betterleveling.api` package.
+```sh
+git clone https://github.com/sennecools/Better-Leveling.git
+cd Better-Leveling
+
+# Build and test one target, then check its JAR
+./gradlew :1.21.1-neoforge:build
+python3 scripts/verify_jars.py 1.21.1-neoforge
+
+# Build and test all 24 targets, then check every JAR
+./gradlew build
+python3 scripts/verify_jars.py
+```
+
+JARs end up in `versions/<target>/build/libs/`. Use the one without `-sources` in its name. `verify_jars.py` needs
+Python 3.11 or newer.
+
+[CI](https://github.com/sennecools/Better-Leveling/actions/workflows/ci.yml) runs the same build, tests and checks for
+all 24 targets and keeps the JARs as a build artifact.
+
+## API
+
+Other mods can read player progression through the `com.betterleveling.api` package. The API is read-only and safe to
+call from any thread:
+
+```java
+int level = BetterLevelingAPI.getProgressionView(playerId)
+        .map(PlayerProgressionView::level)
+        .orElse(0);
+```
+
+The result is empty when Better Leveling is not running or the player has never joined this world.
 
 ## License
 

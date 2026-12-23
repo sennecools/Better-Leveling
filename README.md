@@ -17,7 +17,17 @@
 Better Leveling adds a progression system to your server. Players earn XP by playing, work through daily challenges and
 unlock rewards and cosmetics as they level up. Everything is a chest menu.
 
-**Minecraft 1.21 to 1.21.11** · **NeoForge and Fabric** · **Java 21** · Server-side, no client install needed
+## Compatibility
+
+| | What you need |
+|---|---|
+| **Side** | Server only. Players can join with a vanilla client. |
+| **Minecraft** | 1.21 to 1.21.11, with a separate JAR for each version and loader |
+| **NeoForge** | On Minecraft 1.21.1, use NeoForge 21.1.234 or newer |
+| **Fabric** | Fabric Loader 0.16.9 or newer and [Fabric API](https://modrinth.com/mod/fabric-api) |
+| **Java** | 21 |
+
+On Fabric, names in chat and the tab list are not decorated, and detection of placed blocks and spawners is less exact.
 
 ## Features
 
@@ -27,8 +37,6 @@ unlock rewards and cosmetics as they level up. Everything is a chest menu.
 - **Cosmetics:** titles, badges, name gradients, particle trails, level-up effects and join, leave and death messages.
 - **Level rewards:** cosmetics, coins, extra claim chunks and extra homes.
 - **Configurable:** XP values, the level curve, challenges, rewards and the cosmetic catalog are all in the config.
-
-On Fabric, names in chat and the tab list are not decorated, and detection of placed blocks and spawners is less exact.
 
 ## Screenshots
 
@@ -40,32 +48,119 @@ On Fabric, names in chat and the tab list are not decorated, and detection of pl
 |:-:|:-:|
 | ![Wardrobe with an owned cosmetic tag](docs/screenshots/level-wardrobe.png) | ![Daily challenges with a progress and reward tooltip](docs/screenshots/level-daily-challenges.png) |
 
-## Commands
-
-| Command | What it does |
-|---|---|
-| `/level` | Your level, XP and next reward |
-| `/today` | Today's summary: daily claim, streak, remaining XP and challenges |
-| `/dailies` | Today's challenges, rerolls and tracking |
-| `/wardrobe` | Buy and equip cosmetics |
-| `/level perks audit [player]` | Check granted chunk perks |
-| `/level perks reconcile [player]` | Re-apply chunk perks |
-| `/leveladmin addxp <player> <amount>` | **Admin:** give XP |
-| `/leveladmin setlevel <player> <level>` | **Admin:** set a level |
-| `/leveladmin grantcosmetic <player> <id>` | **Admin:** give a cosmetic |
-| `/leveladmin resetdailies <player>` | **Admin:** reset today's challenges |
-| `/betterleveling reload` | **Admin:** reload the config |
-
-Admin commands and checking other players need operator level 2. On NeoForge, LuckPerms and similar mods can control
-the `betterleveling.*` permission nodes.
-
 ## Installation
 
-1. Put the JAR for your loader and Minecraft version in `mods/`. Fabric also needs [Fabric API](https://modrinth.com/mod/fabric-api).
-2. Start the server once to create `config/betterleveling/config.json`.
-3. Edit it, then run `/betterleveling reload`. Changes to `integrations` and `storage` need a restart.
+1. Put the JAR for your loader and Minecraft version in the server's `mods/` folder. On Fabric, add Fabric API too.
+2. Start the server once. This creates `config/betterleveling/config.json`.
+3. Edit that file if you want to change anything, then run `/betterleveling reload`.
 
-NeoForge on 1.21.1 must be 21.1.234 or newer.
+The defaults work without any changes.
+
+## Configuration
+
+`config/betterleveling/config.json` only needs the settings you want to change. Anything you leave out keeps its default.
+This example is a complete, working file that uses the default values:
+
+```json
+{
+  "configVersion": 1,
+  "xp": {
+    "globalDailyCap": 400,
+    "sourceDailyCaps": {
+      "ACTIVE_TIME": 120,
+      "MINING": 60,
+      "COMBAT": 60
+    },
+    "activeTime": {
+      "intervalMinutes": 5,
+      "xpPerInterval": 5,
+      "afkTimeoutSeconds": 180
+    }
+  },
+  "daily": {
+    "resetZone": "UTC",
+    "picksPerDay": 3,
+    "freeRerollsPerDay": 1,
+    "rerollsPerDay": 1,
+    "rerollPrice": 5000
+  },
+  "presentation": {
+    "deathMessages": true,
+    "levelUpFireworks": true,
+    "trails": true
+  },
+  "integrations": {
+    "simpleEconomy": true,
+    "ftbQuests": true,
+    "ftbChunks": true,
+    "ftbEssentialsHomes": true,
+    "cobblemon": true
+  }
+}
+```
+
+| Key | What it does |
+|---|---|
+| `configVersion` | Version of the file format. Leave it at `1`. |
+| **`xp`** | How players earn XP |
+| `globalDailyCap` | Most XP a player can earn per day. Daily challenges and the bonus do not count towards it. |
+| `sourceDailyCaps` | Most XP per day from one source. If you raise a reward, raise its cap too. |
+| `ACTIVE_TIME`, `MINING`, `COMBAT` | Daily caps for playing without being AFK, mining and killing mobs |
+| `activeTime` | XP for time spent playing |
+| `intervalMinutes` | Active minutes needed for each payout, from 1 to 60 |
+| `xpPerInterval` | XP per payout |
+| `afkTimeoutSeconds` | Seconds without activity before a player counts as AFK, from 30 to 3600 |
+| **`daily`** | Daily challenges |
+| `resetZone` | Time zone that decides when a new day starts, such as `UTC` or `America/New_York` |
+| `picksPerDay` | Challenges per day, from 1 to 9. The bonus challenge is extra. |
+| `freeRerollsPerDay` | Free rerolls per day |
+| `rerollsPerDay` | Extra rerolls after the free ones, paid if SimpleEconomy is active |
+| `rerollPrice` | Price of a paid reroll in the smallest currency unit. With SimpleEconomy's default 2 decimals, `5000` is 50.00 coins. |
+| **`presentation`** | What players see |
+| `deathMessages` | Show death message cosmetics |
+| `levelUpFireworks` | Launch fireworks on level-up for players with a level-up effect equipped |
+| `trails` | Show particle trails |
+| **`integrations`** | Turn support for other mods on or off. A mod that is not installed is skipped. |
+| `simpleEconomy` | Coin rewards, buying cosmetics and paid rerolls |
+| `ftbQuests` | XP and bonus challenges from FTB Quests |
+| `ftbChunks` | Extra claim and force-loaded chunks |
+| `ftbEssentialsHomes` | Extra homes |
+| `cobblemon` | XP and challenges for Pokémon |
+
+Good to know:
+
+- Keep the file plain JSON, without comments or trailing commas.
+- Objects are merged with the defaults, but a list such as `milestones` or `templates` replaces the whole default list.
+- `/betterleveling reload` rejects a file with mistakes, shows the error and keeps the old settings.
+- If the file has a mistake when the server starts, Better Leveling stays off. Check the log, fix the file and restart.
+- Changes to `integrations` and `storage` need a restart.
+- The generated file also has the level curve, rewards, challenges, cosmetics and storage. Delete the file and restart to
+  get the defaults back.
+
+## Commands and Permissions
+
+| Command | What it does | Who can use it | NeoForge permission |
+|---|---|---|---|
+| `/level` | Your level, XP and next reward | Everyone | `betterleveling.level` |
+| `/today` | Today's summary: daily claim, streak, remaining XP and challenges | Everyone | `betterleveling.today` |
+| `/dailies` | Today's challenges, rerolls and tracking | Everyone | `betterleveling.dailies` |
+| `/wardrobe` | Buy and equip cosmetics | Everyone | `betterleveling.wardrobe` |
+| `/level perks audit` | Check your granted chunk perks | Everyone | `betterleveling.perks.self` |
+| `/level perks reconcile` | Re-apply your chunk perks | Everyone | `betterleveling.perks.self` |
+| `/level perks audit <player>` | Check another player's chunk perks | Operators | `betterleveling.perks.others` |
+| `/level perks reconcile <player>` | Re-apply another player's chunk perks | Operators | `betterleveling.perks.others` |
+| `/leveladmin addxp <player> <amount>` | Give XP | Operators | `betterleveling.admin` |
+| `/leveladmin setlevel <player> <level>` | Set a level | Operators | `betterleveling.admin` |
+| `/leveladmin grantcosmetic <player> <id>` | Give a cosmetic | Operators | `betterleveling.admin` |
+| `/leveladmin resetdailies <player>` | Reset today's challenges | Operators | `betterleveling.admin` |
+| `/betterleveling reload` | Reload the config | Operators | `betterleveling.reload` |
+
+Operators need permission level 2 or higher. On NeoForge, LuckPerms and similar mods can change who has each permission.
+Fabric has no permission nodes, so the "Who can use it" column always applies.
+
+The operator commands also work from the server console, without the `/`.
+
+## Player Data
 
 Player data is saved per world in `<world>/data/betterleveling/`. Back it up with the server stopped.
 

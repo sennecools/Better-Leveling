@@ -14,9 +14,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class ChallengeLoreTest {
 
-    private static final DailyConfig CONFIG = new DailyConfig("UTC", 2, 1, 1, 0, 0, 0, 0, 1, 7, List.of(
-            template("easygoing", null), template("tough", "hard"), template("brutal", "expert")),
-            Map.of("hard", new DailyConfig.Reward(90, 15_000)));
+    private static final DailyConfig CONFIG = config(Map.of("hard", new DailyConfig.Reward(90, 15_000)));
+
+    private static DailyConfig config(Map<String, DailyConfig.Reward> tierRewards) {
+        return new DailyConfig("UTC", 2, 1, 1, 0, 0, 0, 0, 1, 7, List.of(
+                template("easygoing", null), template("tough", "hard"), template("brutal", "expert")), tierRewards);
+    }
 
     private static ChallengeTemplate template(String id, String tier) {
         return new ChallengeTemplate(id, ChallengeType.MINE_BLOCK, "*", 10, 1, "Mine", tier, null, null);
@@ -43,14 +46,26 @@ class ChallengeLoreTest {
     }
 
     @Test
-    void namesTheTierOfTemplatedChallenges() {
+    void namesTheTierOfRegularChallenges() {
         assertEquals(Optional.of("Tier: Medium"), tier("easygoing", ChallengeType.MINE_BLOCK, false));
         assertEquals(Optional.of("Tier: Hard"), tier("tough", ChallengeType.MINE_BLOCK, false));
-        assertEquals(Optional.of("Tier: Expert"), tier("brutal", ChallengeType.MINE_BLOCK, true));
+        assertEquals(Optional.of("Tier: Expert"), tier("brutal", ChallengeType.MINE_BLOCK, false));
     }
 
     @Test
-    void questBonusesHaveNoTier() {
+    void bonusesHaveNoTier() {
+        assertEquals(Optional.empty(), tier("brutal", ChallengeType.MINE_BLOCK, true));
         assertEquals(Optional.empty(), tier(DailyAssignment.QUEST_TEMPLATE_ID, ChallengeType.COMPLETE_QUEST, true));
+    }
+
+    @Test
+    void questsHaveNoTier() {
+        assertEquals(Optional.empty(), tier(DailyAssignment.QUEST_TEMPLATE_ID, ChallengeType.COMPLETE_QUEST, false));
+    }
+
+    @Test
+    void flatRewardConfigsHaveNoTier() {
+        assertEquals(Optional.empty(),
+                ChallengeLore.tier(config(Map.of()), assignment("tough", ChallengeType.MINE_BLOCK, false, 1)));
     }
 }

@@ -22,9 +22,9 @@ final class ChallengeLore {
         return "Reward: " + String.format(Locale.ROOT, "%,d", assignment.xpReward()) + " XP";
     }
 
-    /** Quest bonuses are generated without a template, so they have no tier. */
+    /** Empty when the tier does not set the reward: bonuses, quests and configs without tierRewards pay a flat one. */
     static Optional<String> tier(DailyConfig config, DailyAssignment assignment) {
-        if (assignment.type() == ChallengeType.COMPLETE_QUEST) {
+        if (assignment.bonus() || assignment.type() == ChallengeType.COMPLETE_QUEST || config.tierRewards().isEmpty()) {
             return Optional.empty();
         }
         String tier = config.tierFor(assignment.templateId());

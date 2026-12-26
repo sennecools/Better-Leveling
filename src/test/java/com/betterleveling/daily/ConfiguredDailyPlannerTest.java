@@ -81,6 +81,10 @@ class ConfiguredDailyPlannerTest {
         return new ChallengeTemplate(id, ChallengeType.MINE_BLOCK, "*", 10, 1, "Do " + id, tier, minLevel, maxLevel);
     }
 
+    private static ChallengeTemplate t(String id, ChallengeType type, String target, String tier, int weight) {
+        return new ChallengeTemplate(id, type, target, 10, weight, "Do " + id, tier, 1, 100);
+    }
+
     private static DailyAssignment from(int slot, ChallengeTemplate t, boolean bonus) {
         return new DailyAssignment(slot, t.id(), t.type(), t.target(), t.description(), t.amount(), 0, bonus, 1, 1,
                 false);
@@ -88,6 +92,14 @@ class ConfiguredDailyPlannerTest {
 
     private static List<String> ids(DailyDay day) {
         return day.assignments().stream().map(DailyAssignment::templateId).toList();
+    }
+
+    private static List<String> keys(DailyDay day) {
+        return day.assignments().stream().map(a -> a.type() + " " + a.target()).toList();
+    }
+
+    private static void assertDistinctKeys(DailyDay day) {
+        assertEquals(day.assignments().size(), Set.copyOf(keys(day)).size(), () -> ids(day) + " " + keys(day));
     }
 
     private static void assertDefaultReward(DailyAssignment a) {
@@ -553,6 +565,176 @@ class ConfiguredDailyPlannerTest {
             assertTrue(bonuses(low).isEmpty());
             DailyDay high = planner.generate(P, DAY, NONE.withLevel(50), rng(salt));
             assertEquals("e1", high.slot(2).orElseThrow().templateId());
+        }
+    }
+
+    @Test
+    void picksAndBonusesNeverShareTypeAndTargetAcrossTiers() {
+        ConfiguredDailyPlanner planner = new ConfiguredDailyPlanner(withDaily(3, 0, 0, 0, List.of(
+                t("m_ores", ChallengeType.MINE_BLOCK, "#c:ores", "medium", 1000),
+                t("m_time", ChallengeType.ACTIVE_TIME, "*", "medium", 1),
+                t("h_ores", ChallengeType.MINE_BLOCK, "#c:ores", "hard", 1000),
+                t("h_coal", ChallengeType.OBTAIN_ITEM, "minecraft:coal", "hard", 1),
+                t("e_ores", ChallengeType.MINE_BLOCK, "#c:ores", "expert", 1000),
+                t("e_kill", ChallengeType.KILL_MOB, "*", "expert", 1),
+                t("e_craft", ChallengeType.CRAFT_ITEM, "*", "expert", 1))));
+        for (int salt = 0; salt < 200; salt++) {
+            DailyDay day = planner.generate(P, DAY, NONE, rng(salt));
+            assertEquals(4, day.assignments().size());
+            assertDistinctKeys(day);
+            assertDistinctKeys(day.with(planner.bonus(day, NONE, rng(salt + 1))));
+        }
+    }
+
+    @Test
+    void theSameTargetOfAnotherTypeIsNotADuplicate() {
+        ConfiguredDailyPlanner planner = new ConfiguredDailyPlanner(withDaily(2, 0, 0, 0, List.of(
+                t("m_mine", ChallengeType.MINE_BLOCK, "*", "medium", 1),
+                t("h_mine", ChallengeType.MINE_BLOCK, "*", "hard", 1000),
+                t("h_kill", ChallengeType.KILL_MOB, "*", "hard", 1))));
+        for (int salt = 0; salt < 100; salt++) {
+            assertEquals(List.of("m_mine", "h_kill", "h_mine"), ids(planner.generate(P, DAY, NONE, rng(salt))));
+        }
+    }
+
+    @Test
+    void aTierWithOnlyASharedTargetStillFillsItsSlotAndTheBonus() {
+        ConfiguredDailyPlanner planner = new ConfiguredDailyPlanner(withDaily(3, 0, 0, 0, List.of(
+                t("m_ores", ChallengeType.MINE_BLOCK, "#c:ores", "medium", 1),
+                t("h_ores", ChallengeType.MINE_BLOCK, "#c:ores", "hard", 1),
+                t("e_ores", ChallengeType.MINE_BLOCK, "#c:ores", "expert", 1000),
+                t("e_time", ChallengeType.ACTIVE_TIME, "*", "expert", 1))));
+        for (int salt = 0; salt < 100; salt++) {
+            assertEquals(List.of("m_ores", "h_ores", "e_time", "e_ores"),
+                    ids(planner.generate(P, DAY, NONE, rng(salt))));
+        }
+    }
+
+    @Test
+    void rerollingEverySlotInTurnKeepsTypeAndTargetDistinct() {
+        List<ChallengeTemplate> templates = new ArrayList<>();
+        for (String tier : List.of("medium", "hard", "expert")) {
+            templates.add(t(tier + "_ores", ChallengeType.MINE_BLOCK, "#c:ores", tier, 1000));
+            templates.add(t(tier + "_time", ChallengeType.ACTIVE_TIME, "*", tier, 100));
+            templates.add(t(tier + "_kill", ChallengeType.KILL_MOB, "*", tier, 10));
+            templates.add(t(tier + "_craft", ChallengeType.CRAFT_ITEM, "*", tier, 1));
+            templates.add(t(tier + "_coal", ChallengeType.OBTAIN_ITEM, "minecraft:coal", tier, 1));
+        }
+        BetterLevelingConfig config = withDaily(3, 15, 0, 0, templates);
+        ConfiguredDailyPlanner planner = new ConfiguredDailyPlanner(config);
+        DailyContext oneQuest = new DailyContext(false, true, FRONTIER.subList(0, 1));
+        for (int salt = 0; salt < 200; salt++) {
+            DailyDay day = planner.generate(P, DAY, NONE, rng(salt));
+            assertDistinctKeys(day);
+            for (int slot = 0; slot < 4; slot++) {
+                DailyAssignment current = day.slot(slot).orElseThrow();
+                DailyAssignment next = planner.tryReroll(day, slot, NONE, rng(salt + slot + 1)).orElseThrow();
+                assertEquals(slot, next.slot());
+                assertEquals(current.bonus(), next.bonus());
+                assertEquals(config.daily().tierFor(current.templateId()), config.daily().tierFor(next.templateId()));
+                assertFalse(keys(day).contains(next.type() + " " + next.target()), next.templateId());
+                day = day.with(next);
+                assertDistinctKeys(day);
+            }
+            DailyDay quest = planner.generate(P, DAY, oneQuest, rng(salt));
+            DailyAssignment generic = planner.tryReroll(quest, 3, oneQuest, rng(salt + 1)).orElseThrow();
+            assertEquals(ChallengeType.Requirement.NONE, generic.type().requirement());
+            assertDistinctKeys(quest.with(generic));
+        }
+    }
+
+    @Test
+    void rerollRepeatsATargetOnlyWhenTheTierHasNoOtherSpare() {
+        ChallengeTemplate shared = t("m_ores", ChallengeType.MINE_BLOCK, "#c:ores", "medium", 1000);
+        ChallengeTemplate different = t("m_coal", ChallengeType.OBTAIN_ITEM, "minecraft:coal", "medium", 1);
+        List<ChallengeTemplate> onDay = List.of(
+                t("m_time", ChallengeType.ACTIVE_TIME, "*", "medium", 1),
+                t("m_kill", ChallengeType.KILL_MOB, "*", "medium", 1),
+                t("h_ores", ChallengeType.MINE_BLOCK, "#c:ores", "hard", 1),
+                t("m_craft", ChallengeType.CRAFT_ITEM, "*", "medium", 1));
+        ChallengeTemplate otherTier = t("e_dirt", ChallengeType.MINE_BLOCK, "minecraft:dirt", "expert", 1000);
+        List<ChallengeTemplate> scarce = new ArrayList<>(onDay);
+        scarce.addAll(List.of(shared, otherTier));
+        List<ChallengeTemplate> ample = new ArrayList<>(scarce);
+        ample.add(different);
+        ConfiguredDailyPlanner fallback = new ConfiguredDailyPlanner(withDaily(3, 0, 0, 0, scarce));
+        ConfiguredDailyPlanner distinct = new ConfiguredDailyPlanner(withDaily(3, 0, 0, 0, ample));
+        DailyDay day = dayOf(from(0, onDay.get(0), false), from(1, onDay.get(1), false),
+                from(2, onDay.get(2), false), from(3, onDay.get(3), true));
+        for (int salt = 0; salt < 100; salt++) {
+            for (int slot : List.of(0, 1)) {
+                assertEquals("m_ores", fallback.tryReroll(day, slot, NONE, rng(salt)).orElseThrow().templateId());
+                assertEquals("m_coal", distinct.tryReroll(day, slot, NONE, rng(salt)).orElseThrow().templateId());
+            }
+            assertEquals("e_dirt", fallback.tryReroll(day, 3, NONE, rng(salt)).orElseThrow().templateId());
+            assertEquals("m_coal", distinct.tryReroll(day, 3, NONE, rng(salt)).orElseThrow().templateId());
+        }
+    }
+
+    private static void assertBonusReroll(String expected, DailyContext context, ChallengeTemplate... spares) {
+        List<ChallengeTemplate> templates = new ArrayList<>(List.of(
+                t("m_time", ChallengeType.ACTIVE_TIME, "*", "medium", 1),
+                t("h_kill", ChallengeType.KILL_MOB, "*", "hard", 1),
+                t("e_craft", ChallengeType.CRAFT_ITEM, "*", "expert", 1),
+                t("m_ores", ChallengeType.MINE_BLOCK, "#c:ores", "medium", 1)));
+        DailyDay day = dayOf(from(0, templates.get(0), false), from(1, templates.get(1), false),
+                from(2, templates.get(2), false), from(3, templates.get(3), true));
+        templates.addAll(List.of(spares));
+        BetterLevelingConfig config = withDaily(3, 0, 7, 11, templates, Map.of(
+                "medium", new DailyConfig.Reward(50, 500), "hard", new DailyConfig.Reward(90, 900),
+                "expert", new DailyConfig.Reward(160, 1600)));
+        ConfiguredDailyPlanner planner = new ConfiguredDailyPlanner(config);
+        for (int salt = 0; salt < 50; salt++) {
+            DailyAssignment next = planner.tryReroll(day, 3, context, rng(salt)).orElseThrow();
+            assertEquals(expected, next.templateId());
+            assertEquals(3, next.slot());
+            assertTrue(next.bonus());
+            assertEquals(config.xp().dailyBonusXp(), next.xpReward());
+            assertEquals(11, next.coinReward());
+        }
+    }
+
+    @Test
+    void genericBonusRerollPrefersVanillaThenCobblemonThenAnotherTierThenADuplicate() {
+        DailyContext cobblemon = new DailyContext(true, false, List.of());
+        ChallengeTemplate duplicate = t("m_kill", ChallengeType.KILL_MOB, "*", "medium", 1000);
+        ChallengeTemplate otherTier = t("h_coal", ChallengeType.OBTAIN_ITEM, "minecraft:coal", "hard", 100);
+        ChallengeTemplate otherTierCatch = t("e_catch", ChallengeType.CATCH_POKEMON, "*", "expert", 100);
+        ChallengeTemplate sameTierCatch = t("m_fire", ChallengeType.CATCH_TYPE, "fire", "medium", 10);
+        ChallengeTemplate vanilla = t("m_dirt", ChallengeType.MINE_BLOCK, "minecraft:dirt", "medium", 1);
+        ChallengeTemplate late = new ChallengeTemplate("m_late", ChallengeType.MINE_BLOCK, "minecraft:dirt", 10, 1,
+                "Late", "medium", 50, 100);
+
+        assertBonusReroll("m_kill", cobblemon, duplicate);
+        assertBonusReroll("h_coal", cobblemon, duplicate, otherTier);
+        assertBonusReroll("e_catch", cobblemon, duplicate, otherTierCatch);
+        assertBonusReroll("m_kill", NONE, duplicate, otherTierCatch);
+        assertBonusReroll("m_fire", cobblemon, duplicate, otherTier, otherTierCatch, sameTierCatch);
+        assertBonusReroll("h_coal", NONE, duplicate, otherTier, otherTierCatch, sameTierCatch);
+        assertBonusReroll("m_dirt", cobblemon, duplicate, otherTier, otherTierCatch, sameTierCatch, vanilla);
+        assertBonusReroll("m_fire", cobblemon.withLevel(49), duplicate, otherTier, sameTierCatch, late);
+        assertBonusReroll("m_late", cobblemon.withLevel(50), duplicate, otherTier, sameTierCatch, late);
+    }
+
+    @Test
+    void newGenericBonusTakesVanillaOfAnyTierThenCobblemonThenADuplicate() {
+        DailyContext cobblemon = new DailyContext(true, false, List.of());
+        ChallengeTemplate time = t("m_time", ChallengeType.ACTIVE_TIME, "*", "medium", 1);
+        ChallengeTemplate repeated = t("e_time", ChallengeType.ACTIVE_TIME, "*", "expert", 1000);
+        ChallengeTemplate caught = t("h_catch", ChallengeType.CATCH_POKEMON, "*", "hard", 1000);
+        ChallengeTemplate coal = t("e_coal", ChallengeType.OBTAIN_ITEM, "minecraft:coal", "expert", 1);
+        ConfiguredDailyPlanner vanilla = new ConfiguredDailyPlanner(withDaily(1, 0, 0, 0,
+                List.of(time, repeated, caught, coal)));
+        ConfiguredDailyPlanner scarce = new ConfiguredDailyPlanner(withDaily(1, 0, 0, 0,
+                List.of(time, repeated, caught)));
+        DailyDay day = dayOf(from(0, time, false));
+        for (int salt = 0; salt < 50; salt++) {
+            assertEquals(List.of("m_time", "e_coal"), ids(vanilla.generate(P, DAY, cobblemon, rng(salt))));
+            assertEquals(List.of("m_time", "h_catch"), ids(scarce.generate(P, DAY, cobblemon, rng(salt))));
+            assertEquals(List.of("m_time", "e_time"), ids(scarce.generate(P, DAY, NONE, rng(salt))));
+            assertEquals("e_coal", vanilla.bonus(day, cobblemon, rng(salt)).templateId());
+            assertEquals("h_catch", scarce.bonus(day, cobblemon, rng(salt)).templateId());
+            assertEquals("e_time", scarce.bonus(day, NONE, rng(salt)).templateId());
         }
     }
 

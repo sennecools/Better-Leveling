@@ -24,6 +24,7 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.random.RandomGenerator;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** Config-driven daily challenge planner; CONTRACTS.md section 8. */
 public final class ConfiguredDailyPlanner implements DailyPlanner {
@@ -36,7 +37,6 @@ public final class ConfiguredDailyPlanner implements DailyPlanner {
     private final DailyConfig daily;
     private final ChallengeTargets targets;
     private final List<ChallengeTemplate> templates;
-    private final List<ChallengeTemplate> generic;
     private final DailyConfig.Reward flatReward;
     private final DailyConfig.Reward bonusReward;
 
@@ -50,9 +50,6 @@ public final class ConfiguredDailyPlanner implements DailyPlanner {
         this.targets = new ChallengeTargets(Objects.requireNonNull(targets, "targets"),
                 Objects.requireNonNull(warn, "warn"));
         this.templates = this.targets.filter(daily.templates());
-        this.generic = templates.stream()
-                .filter(t -> t.type().requirement() == ChallengeType.Requirement.NONE)
-                .toList();
         this.flatReward = new DailyConfig.Reward(config.xp().dailyChallengeXp(), daily.challengeCoins());
         this.bonusReward = new DailyConfig.Reward(config.xp().dailyBonusXp(), daily.bonusCoins());
     }
@@ -66,7 +63,8 @@ public final class ConfiguredDailyPlanner implements DailyPlanner {
         int picksPerDay = daily.picksPerDay();
         for (int slot = 0; slot < picksPerDay && !pool.isEmpty(); slot++) {
             List<ChallengeTemplate> tiered = ofTier(pool, TIERS.get(slot % TIERS.size()));
-            ChallengeTemplate choice = draw(tiered.isEmpty() ? pool : tiered, random).orElseThrow();
+            ChallengeTemplate choice = draw(preferDistinct(tiered.isEmpty() ? pool : tiered, picked), random)
+                    .orElseThrow();
             pool.remove(choice);
             picked.add(fromTemplate(choice, slot, false));
         }
@@ -76,7 +74,7 @@ public final class ConfiguredDailyPlanner implements DailyPlanner {
             picked.add(fromQuest(quests.remove(random.nextInt(quests.size())), slot++));
         }
         if (slot == picksPerDay) {
-            genericBonus(templateIds(picked), t -> true, slot, context, random).ifPresent(picked::add);
+            templateBonus(picked, t -> true, slot, context, random).ifPresent(picked::add);
         }
         return new DailyDay(player, day, 0, picked.stream().anyMatch(DailyAssignment::bonus), picked);
     }
@@ -107,7 +105,8 @@ public final class ConfiguredDailyPlanner implements DailyPlanner {
             return bonusChoice(day, t -> quest || t.tier().equals(tier), slot, context, random);
         }
         List<ChallengeTemplate> pool = candidates(templates, context, templateIds(day.assignments()));
-        return draw(ofTier(pool, tier), random).map(t -> fromTemplate(t, slot, false));
+        return draw(preferDistinct(ofTier(pool, tier), except(day.assignments(), slot)), random)
+                .map(t -> fromTemplate(t, slot, false));
     }
 
     @Override
@@ -155,7 +154,7 @@ public final class ConfiguredDailyPlanner implements DailyPlanner {
         return day.assignments().stream().anyMatch(a -> a.bonus() && a.completed());
     }
 
-    private Optional<DailyAssignment> bonusChoice(DailyDay day, Predicate<ChallengeTemplate> allowed, int slot,
+    private Optional<DailyAssignment> bonusChoice(DailyDay day, Predicate<ChallengeTemplate> preferred, int slot,
                                                   DailyContext context, RandomGenerator random) {
         Set<String> shownQuests = day.assignments().stream()
                 .filter(a -> a.type() == ChallengeType.COMPLETE_QUEST)
@@ -165,13 +164,22 @@ public final class ConfiguredDailyPlanner implements DailyPlanner {
         if (!quests.isEmpty()) {
             return Optional.of(fromQuest(quests.get(random.nextInt(quests.size())), slot));
         }
-        return genericBonus(templateIds(day.assignments()), allowed, slot, context, random);
+        return templateBonus(day.assignments(), preferred, slot, context, random);
     }
 
-    private Optional<DailyAssignment> genericBonus(Set<String> used, Predicate<ChallengeTemplate> allowed, int slot,
-                                                   DailyContext context, RandomGenerator random) {
-        List<ChallengeTemplate> pool = candidates(generic, context, used).stream().filter(allowed).toList();
-        return draw(pool, random).map(t -> fromTemplate(t, slot, true));
+    /** Vanilla before Cobblemon among the preferred templates, then any other supported template. */
+    private Optional<DailyAssignment> templateBonus(List<DailyAssignment> shown,
+                                                    Predicate<ChallengeTemplate> preferred, int slot,
+                                                    DailyContext context, RandomGenerator random) {
+        Predicate<ChallengeTemplate> vanilla = t -> t.type().requirement() == ChallengeType.Requirement.NONE;
+        List<ChallengeTemplate> pool = preferDistinct(candidates(templates, context, templateIds(shown)),
+                except(shown, slot));
+        return Stream.of(preferred.and(vanilla), preferred, (Predicate<ChallengeTemplate>) t -> true)
+                .map(rule -> pool.stream().filter(rule).toList())
+                .filter(choices -> !choices.isEmpty())
+                .findFirst()
+                .flatMap(choices -> draw(choices, random))
+                .map(t -> fromTemplate(t, slot, true));
     }
 
     private List<QuestRef> eligibleQuests(DailyContext context, Set<String> shown) {
@@ -198,6 +206,19 @@ public final class ConfiguredDailyPlanner implements DailyPlanner {
 
     private static Set<String> templateIds(List<DailyAssignment> assignments) {
         return assignments.stream().map(DailyAssignment::templateId).collect(Collectors.toSet());
+    }
+
+    private static List<DailyAssignment> except(List<DailyAssignment> assignments, int slot) {
+        return assignments.stream().filter(a -> a.slot() != slot).toList();
+    }
+
+    /** The templates sharing no type and target with another assignment, or all when every template does. */
+    private static List<ChallengeTemplate> preferDistinct(List<ChallengeTemplate> source,
+                                                          List<DailyAssignment> others) {
+        List<ChallengeTemplate> distinct = source.stream()
+                .filter(t -> others.stream().noneMatch(a -> a.type() == t.type() && a.target().equals(t.target())))
+                .toList();
+        return distinct.isEmpty() ? source : distinct;
     }
 
     private static Optional<ChallengeTemplate> draw(List<ChallengeTemplate> pool, RandomGenerator random) {

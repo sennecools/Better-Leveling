@@ -2,6 +2,7 @@ package com.betterleveling.progression;
 
 import com.betterleveling.core.config.BetterLevelingConfig;
 import com.betterleveling.core.config.LevelMilestone;
+import com.betterleveling.core.config.ProgressionConfig;
 import com.betterleveling.core.event.BattleKind;
 import com.betterleveling.core.event.GameplayEvent;
 import com.betterleveling.core.perk.PerkTargets;
@@ -44,6 +45,37 @@ class ConfiguredProgressionRulesTest {
         assertEquals(0, rules.xpForNextLevel(100));
         assertEquals(0, rules.xpForNextLevel(101));
         assertEquals(100, rules.maxLevel());
+    }
+
+    @Test
+    void levelsContinueAfterTheLastRewardAndStar() {
+        BetterLevelingConfig d = BetterLevelingConfig.defaults();
+        ProgressionConfig p = d.progression();
+        ProgressionConfig endless = new ProgressionConfig(10_000, 100, 5, 88, p.levelsPerStar(), p.starTiers(),
+                p.milestones());
+        ConfiguredProgressionRules open = new ConfiguredProgressionRules(new BetterLevelingConfig(d.configVersion(),
+                endless, d.xp(), d.daily(), d.cosmetics(), d.presentation(), d.integrations(), d.storage()));
+        long toHundred = 0;
+        for (int level = 1; level < 100; level++) {
+            toHundred += open.xpForNextLevel(level);
+        }
+        assertEquals(63_497, toHundred);
+        assertEquals(new LevelProgress(100, 0), open.addXp(1, 0, toHundred));
+        assertEquals(new LevelProgress(101, 7), open.addXp(100, 0, open.xpForNextLevel(100) + 7));
+        assertEquals(XpDecision.Limit.NONE, open.decide(new XpClaim(XpSource.LOGIN, 20), 250, totals()).limit());
+        assertEquals(10, open.star(250));
+        assertEquals("[" + open.starTier(10).icon() + "250]", open.formattedStar(250));
+        assertEquals(List.of(), open.milestonesBetween(100, open.maxLevel()));
+        assertEquals(open.perkTargets(100), open.perkTargets(250));
+    }
+
+    @Test
+    void starTiersMayEndEarlyButNotExceedTheLevels() {
+        ProgressionConfig p = BetterLevelingConfig.defaults().progression();
+        assertThrows(IllegalArgumentException.class, () -> new ProgressionConfig(100, 100, 5, 88, 10, List.of(),
+                p.milestones()));
+        assertThrows(IllegalArgumentException.class, () -> new ProgressionConfig(100, 100, 5, 88, 20, p.starTiers(),
+                p.milestones()));
     }
 
     @Test

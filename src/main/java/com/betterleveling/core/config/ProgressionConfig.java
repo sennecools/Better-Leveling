@@ -4,7 +4,10 @@ import com.betterleveling.core.Checks;
 
 import java.util.List;
 
-/** XP(L) = curveBase + curveLinear*L + floor(curveQuadraticPermille*L*L/1000) to go from level L to L+1. */
+/**
+ * XP(L) = curveBase + curveLinear*L + floor(curveQuadraticPermille*L*L/1000) to go from level L to L+1.
+ * Levels above the last star tier keep that tier.
+ */
 public record ProgressionConfig(int maxLevel, long curveBase, long curveLinear, long curveQuadraticPermille,
                                 int levelsPerStar, List<StarTier> starTiers, List<LevelMilestone> milestones) {
 
@@ -15,8 +18,8 @@ public record ProgressionConfig(int maxLevel, long curveBase, long curveLinear, 
         Checks.nonNegative(curveQuadraticPermille, "curveQuadraticPermille");
         Checks.range(levelsPerStar, 1, maxLevel, "levelsPerStar");
         starTiers = List.copyOf(starTiers);
-        if (starTiers.size() != maxLevel / levelsPerStar + 1) {
-            throw new IllegalArgumentException("starTiers must have maxLevel / levelsPerStar + 1 entries");
+        if (starTiers.isEmpty() || starTiers.size() > maxLevel / levelsPerStar + 1) {
+            throw new IllegalArgumentException("starTiers must have 1 to maxLevel / levelsPerStar + 1 entries");
         }
         for (int i = 0; i < starTiers.size(); i++) {
             if (starTiers.get(i).star() != i) {

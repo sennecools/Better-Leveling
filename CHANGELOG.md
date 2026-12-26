@@ -14,6 +14,8 @@
 - `/leveladmin resetdailies` is refused once any of the player's challenges today, including the bonus, has paid out.
 - The default challenges are a larger set with bigger goals, and some only appear within a level range.
 - More titles, badges, gradients, trails, messages and level-up effects, and cosmetic rewards at more levels.
+- `maxLevel` can go past the last star tier, up to 10,000. Players then keep levelling after the last milestone and keep
+  the last star.
 - Existing configs keep their rewards, challenges and cosmetics. The README explains how to switch to the new defaults.
 
 ## 1.1.0

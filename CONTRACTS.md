@@ -275,6 +275,7 @@ public final class ConfiguredProgressionRules implements core.progression.Progre
 - `xpForNextLevel(L) = curveBase + curveLinear·L + floor(curveQuadraticPermille·L²/1000)` for `1 ≤ L < maxLevel`,
   else 0. Defaults give `100 + 12L + floor(0.35L²)`. Use `Math.*Exact`.
 - `star(L) = min(L / levelsPerStar, starTiers.size() - 1)` (default 0..10, 11 tiers); `formattedStar` per §2.
+  `starTiers` holds 1 to `maxLevel / levelsPerStar + 1` entries; higher levels keep the last one.
 - `claimFor(event)` (empty when the amount is 0 or the event has no XP):
 
 | Event | Source | Amount |

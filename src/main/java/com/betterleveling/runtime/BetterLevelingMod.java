@@ -9,6 +9,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
@@ -37,6 +38,12 @@ public final class BetterLevelingMod {
         gameBus.addListener(ServerStartingEvent.class, event -> onServerStarting(event.getServer()));
         gameBus.addListener(ServerStoppingEvent.class, event -> onServerStopping());
         gameBus.addListener(ServerStoppedEvent.class, event -> onServerStopped());
+        gameBus.addListener(OnDatapackSyncEvent.class, event -> {
+            // A null player marks a datapack reload instead of a join
+            if (event.getPlayer() == null) {
+                onDatapackReloaded();
+            }
+        });
         router.register(gameBus);
         BetterLevelingCommands.register(gameBus);
     }
@@ -47,6 +54,11 @@ public final class BetterLevelingMod {
         ServerLifecycleEvents.SERVER_STARTED.register(this::onServerStarting);
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> onServerStopping());
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> onServerStopped());
+        ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resources, success) -> {
+            if (success) {
+                onDatapackReloaded();
+            }
+        });
         router.register();
         BetterLevelingCommands.register();
         Presentation.registerFabric(this::currentRuntime);
@@ -65,6 +77,13 @@ public final class BetterLevelingMod {
         } catch (Exception | LinkageError e) {
             runtime = null;
             LOG.error("Better Leveling failed to start and is disabled for this server run", e);
+        }
+    }
+
+    private void onDatapackReloaded() {
+        BetterLevelingRuntime current = currentRuntime();
+        if (current != null) {
+            current.refreshTargets();
         }
     }
 

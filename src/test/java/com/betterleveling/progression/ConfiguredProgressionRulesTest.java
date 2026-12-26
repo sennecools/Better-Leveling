@@ -107,8 +107,8 @@ class ConfiguredProgressionRulesTest {
 
         assertCapped(XpSource.ACTIVE_TIME, 120);
         assertCapped(XpSource.QUEST, 160);
-        assertCapped(XpSource.DAILY_CHALLENGE, 105);
-        assertCapped(XpSource.DAILY_BONUS, 60);
+        assertCapped(XpSource.DAILY_CHALLENGE, 300);
+        assertCapped(XpSource.DAILY_BONUS, 100);
         assertCapped(XpSource.MINING, 60);
         assertCapped(XpSource.COMBAT, 60);
         assertCapped(XpSource.COBBLEMON, 100);
@@ -122,48 +122,47 @@ class ConfiguredProgressionRulesTest {
     }
 
     @Test
-    void dailyChallengesReachCapAfterThree() {
+    void oneChallengeOfEveryTierExactlyFillsTheChallengeCap() {
         DailyXpTotals today = totals();
-        for (int i = 0; i < 3; i++) {
-            XpDecision d = rules.decide(new XpClaim(XpSource.DAILY_CHALLENGE, 35), 1, today);
-            assertDecision(35, Limit.NONE, d);
+        for (long xp : new long[] {50, 90, 160}) {
+            XpDecision d = rules.decide(new XpClaim(XpSource.DAILY_CHALLENGE, xp), 1, today);
+            assertDecision(xp, Limit.NONE, d);
             today = today.plus(XpSource.DAILY_CHALLENGE, d.granted(), 1);
         }
-        assertDecision(0, Limit.SOURCE_CAP, rules.decide(new XpClaim(XpSource.DAILY_CHALLENGE, 35), 1, today));
+        assertDecision(0, Limit.SOURCE_CAP, rules.decide(new XpClaim(XpSource.DAILY_CHALLENGE, 50), 1, today));
+        assertDecision(100, Limit.NONE, rules.decide(new XpClaim(XpSource.DAILY_BONUS, 100), 1, today));
     }
 
     @Test
-    void globalCapAcrossSources() {
+    void globalCapCountsOnlyPassiveSources() {
         DailyXpTotals today = totals()
                 .plus(XpSource.ACTIVE_TIME, 120, 24)
                 .plus(XpSource.QUEST, 100, 10)
-                .plus(XpSource.DAILY_CHALLENGE, 105, 3)
+                .plus(XpSource.DAILY_CHALLENGE, 300, 3)
+                .plus(XpSource.DAILY_BONUS, 100, 1)
                 .plus(XpSource.LOGIN, 20, 1)
                 .plus(XpSource.ADMIN, 10_000, 1);
         assertEquals(240, today.cappedTotal());
-        DailyXpTotals full = today.plus(XpSource.MINING, 60, 30).plus(XpSource.COMBAT, 60, 6)
-                .plus(XpSource.COBBLEMON, 40, 4);
-        assertEquals(400, full.cappedTotal());
+        DailyXpTotals full = today.plus(XpSource.MINING, 410, 30);
+        assertEquals(650, full.cappedTotal());
         assertDecision(0, Limit.GLOBAL_CAP, rules.decide(new XpClaim(XpSource.COBBLEMON, 4), 1, full));
     }
 
     @Test
     void dailyPayoutsAreExemptFromTheGlobalCap() {
-        DailyXpTotals passiveFull = totals().plus(XpSource.ACTIVE_TIME, 120, 24).plus(XpSource.QUEST, 160, 10)
-                .plus(XpSource.MINING, 60, 30).plus(XpSource.COBBLEMON, 60, 5);
-        assertEquals(400, passiveFull.cappedTotal());
-        assertDecision(35, Limit.NONE, rules.decide(new XpClaim(XpSource.DAILY_CHALLENGE, 35), 1, passiveFull));
-        assertDecision(60, Limit.NONE, rules.decide(new XpClaim(XpSource.DAILY_BONUS, 60), 1, passiveFull));
-        DailyXpTotals withDailies = passiveFull.plus(XpSource.DAILY_CHALLENGE, 105, 3)
-                .plus(XpSource.DAILY_BONUS, 60, 1);
-        assertEquals(400, withDailies.cappedTotal());
+        DailyXpTotals passiveFull = totals().plus(XpSource.QUEST, 650, 10);
+        assertEquals(650, passiveFull.cappedTotal());
+        assertDecision(160, Limit.NONE, rules.decide(new XpClaim(XpSource.DAILY_CHALLENGE, 160), 1, passiveFull));
+        assertDecision(100, Limit.NONE, rules.decide(new XpClaim(XpSource.DAILY_BONUS, 100), 1, passiveFull));
+        DailyXpTotals withDailies = passiveFull.plus(XpSource.DAILY_CHALLENGE, 300, 3)
+                .plus(XpSource.DAILY_BONUS, 100, 1);
+        assertEquals(650, withDailies.cappedTotal());
     }
 
     @Test
     void globalCapOverridesSourceCapAsLastReduction() {
-        DailyXpTotals today = totals().plus(XpSource.ACTIVE_TIME, 120, 0).plus(XpSource.COBBLEMON, 95, 0)
-                .plus(XpSource.QUEST, 160, 0).plus(XpSource.MINING, 22, 0);
-        assertEquals(397, today.cappedTotal());
+        DailyXpTotals today = totals().plus(XpSource.COBBLEMON, 95, 0).plus(XpSource.QUEST, 552, 0);
+        assertEquals(647, today.cappedTotal());
         assertDecision(3, Limit.GLOBAL_CAP, rules.decide(new XpClaim(XpSource.COBBLEMON, 20), 1, today));
         assertDecision(3, Limit.GLOBAL_CAP, rules.decide(new XpClaim(XpSource.COBBLEMON, 4), 1, today));
     }
@@ -171,7 +170,7 @@ class ConfiguredProgressionRulesTest {
     @Test
     void adminBypassesCapsButNotMaxLevel() {
         DailyXpTotals full = totals().plus(XpSource.ACTIVE_TIME, 120, 0).plus(XpSource.QUEST, 160, 0)
-                .plus(XpSource.DAILY_CHALLENGE, 105, 0).plus(XpSource.ADMIN, 1_000_000, 1);
+                .plus(XpSource.DAILY_CHALLENGE, 300, 0).plus(XpSource.ADMIN, 1_000_000, 1);
         assertDecision(50_000, Limit.NONE, rules.decide(new XpClaim(XpSource.ADMIN, 50_000), 1, full));
         assertDecision(0, Limit.MAX_LEVEL, rules.decide(new XpClaim(XpSource.ADMIN, 50_000), 100, totals()));
         assertDecision(0, Limit.MAX_LEVEL, rules.decide(new XpClaim(XpSource.LOGIN, 20), 100, totals()));

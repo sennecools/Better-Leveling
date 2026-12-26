@@ -1,11 +1,13 @@
 package com.betterleveling.runtime;
 
 import com.betterleveling.api.internal.ApiInstaller;
+import com.betterleveling.bridge.RegistryTargets;
 import com.betterleveling.bridge.ServerContext;
 import com.betterleveling.bridge.ServerContextHolder;
 import com.betterleveling.config.ConfigException;
 import com.betterleveling.config.ConfigService;
 import com.betterleveling.core.config.BetterLevelingConfig;
+import com.betterleveling.core.daily.DailyPlanner;
 import com.betterleveling.core.economy.CoinGateway;
 import com.betterleveling.core.event.GameplayEvent;
 import com.betterleveling.core.feedback.ChallengeTracker;
@@ -234,9 +236,30 @@ public final class BetterLevelingRuntime implements ServerContext {
         return new ReloadOutcome(true, message);
     }
 
+    /** Main thread, after a datapack reload; only the daily planner is rebuilt, on the newly bound tags. */
+    void refreshTargets() {
+        if (stopped) {
+            return;
+        }
+        RuleSet current = rules;
+        try {
+            RuleSet next = new RuleSet(current.config(), current.progression(), current.cosmetics(),
+                    planner(current.config()));
+            rules = next;
+            service.reload(next);
+        } catch (RuntimeException e) {
+            LOG.error("Better Leveling: refreshing challenge targets after a datapack reload failed", e);
+        }
+    }
+
     private static RuleSet buildRules(BetterLevelingConfig cfg) {
         return new RuleSet(cfg, new ConfiguredProgressionRules(cfg), new ConfiguredCosmeticCatalog(cfg.cosmetics()),
-                new ConfiguredDailyPlanner(cfg));
+                planner(cfg));
+    }
+
+    private static DailyPlanner planner(BetterLevelingConfig cfg) {
+        return new ConfiguredDailyPlanner(cfg, RegistryTargets.capture(),
+                message -> LOG.warn("Better Leveling: {}", message));
     }
 
     @Override

@@ -94,20 +94,22 @@ class GameplayServiceTest {
     private record Deferred<T>(TxWork<T> work, CompletableFuture<T> future) {
     }
 
-    /** Holds the first reroll transaction so a second reroll can commit before it. */
-    private static final class DeferredRerollStorage implements Storage {
+    /** Holds the first transaction of one operation so a later one can commit before it. */
+    private static final class DeferredStorage implements Storage {
 
         private final Storage delegate;
+        private final String held;
         private final List<Deferred<?>> pending = new ArrayList<>();
         private boolean hold = true;
 
-        DeferredRerollStorage(Storage delegate) {
+        DeferredStorage(Storage delegate, String held) {
             this.delegate = delegate;
+            this.held = held;
         }
 
         @Override
         public <T> CompletableFuture<T> transaction(String operation, TxWork<T> work) {
-            if (hold && "reroll".equals(operation)) {
+            if (hold && held.equals(operation)) {
                 hold = false;
                 CompletableFuture<T> future = new CompletableFuture<>();
                 pending.add(new Deferred<>(work, future));
@@ -126,7 +128,7 @@ class GameplayServiceTest {
         @SuppressWarnings("unchecked")
         private <T> void replay(Deferred<?> deferred) {
             Deferred<T> typed = (Deferred<T>) deferred;
-            delegate.transaction("reroll", typed.work()).whenComplete((value, error) -> {
+            delegate.transaction(held, typed.work()).whenComplete((value, error) -> {
                 if (error != null) {
                     typed.future().completeExceptionally(error);
                 } else {
@@ -446,7 +448,7 @@ class GameplayServiceTest {
 
     @Test
     void staleFreeRerollRequestIsRejected() {
-        DeferredRerollStorage gated = new DeferredRerollStorage(storage);
+        DeferredStorage gated = new DeferredStorage(storage, "reroll");
         GameplayService service = start(gated, ALL, coins);
         service.accept(new GameplayEvent.PlayerJoined(P, "Alex"));
         CompletableFuture<ActionResult> first = service.rerollDaily(P, 1);
@@ -507,12 +509,113 @@ class GameplayServiceTest {
     }
 
     @Test
-    void adminResetDailiesRegeneratesForOnlinePlayer() {
-        GameplayService service = joined(STANDALONE);
-        mine(service, 3, "minecraft:stone");
+    void adminResetDailiesRegeneratesAnUnpaidDay() {
+        GameplayService service = joined(ALL);
+        mine(service, 2, "minecraft:stone");
+        assertEquals(ActionResult.SUCCESS, result(service.rerollDaily(P, 1)));
+        assertEquals(2, today(service).slot(0).orElseThrow().progress());
         assertEquals(ActionResult.SUCCESS, result(service.adminResetDailies(P)));
+        DailyDay reset = today(service);
+        assertEquals(0, reset.slot(0).orElseThrow().progress());
+        assertEquals("kill_any", reset.slot(1).orElseThrow().templateId());
+        assertEquals(0, reset.rerollsUsed());
+        assertEquals(reset, storedDay());
+        mine(service, 3, "minecraft:stone");
+        assertChallengePaidOnce(service);
+    }
+
+    @Test
+    void adminResetDailiesRejectsAPaidChallenge() {
+        GameplayService service = joined(ALL);
+        mine(service, 3, "minecraft:stone");
+        DailyDay paid = today(service);
+        assertEquals(ActionResult.ALREADY_DONE, result(service.adminResetDailies(P)));
+        assertEquals(paid, today(service));
+        assertEquals(paid, storedDay());
+        mine(service, 3, "minecraft:stone");
+        assertChallengePaidOnce(service);
+
+        service.accept(new GameplayEvent.PlayerLeft(P));
+        assertEquals(ActionResult.ALREADY_DONE, result(service.adminResetDailies(P)));
+        assertEquals(paid, storedDay());
+    }
+
+    @Test
+    void adminResetDailiesRejectsAPaidBonusSoNoOtherBonusCanPay() {
+        frontier.add(new QuestRef("AA", "A", 1));
+        frontier.add(new QuestRef("BB", "B", 1));
+        GameplayService service = joined(new IntegrationStatus(true, false, false, false, true));
+        service.accept(new GameplayEvent.QuestCompleted(P, "AA", 1));
+        tick(service);
+        DailyDay paid = today(service);
+        assertTrue(paid.slot(3).orElseThrow().paid());
+        assertEquals(ActionResult.ALREADY_DONE, result(service.adminResetDailies(P)));
+        assertEquals(paid, today(service));
+        service.accept(new GameplayEvent.QuestCompleted(P, "BB", 1));
+        tick(service);
+        assertEquals(ServiceFakes.BONUS_XP, ledger(service, XpSource.DAILY_BONUS));
+        assertEquals(List.of(CoinKeys.challenge(P, TestClocks.TODAY, 3)), challengeKeys());
+    }
+
+    @Test
+    void adminResetDailiesDoesNotRepeatTheLoginReward() {
+        GameplayService service = joined(ALL);
+        assertEquals(20, ledger(service, XpSource.LOGIN));
+        assertEquals(ActionResult.SUCCESS, result(service.adminResetDailies(P)));
+        assertEquals(1, snap(service).xpToday().orElseThrow().get(XpSource.LOGIN).events());
+        service.accept(new GameplayEvent.PlayerLeft(P));
+        service.accept(new GameplayEvent.PlayerJoined(P, "Alex"));
+        assertEquals(20, ledger(service, XpSource.LOGIN));
+        assertEquals(20, snap(service).progression().xp());
+        assertEquals(1, snap(service).loginStreak());
+    }
+
+    @Test
+    void adminResetQueuedBehindACompletionIsRejected() {
+        DeferredStorage gated = new DeferredStorage(storage, "admin-dailies");
+        GameplayService service = start(gated, ALL, coins);
+        service.accept(new GameplayEvent.PlayerJoined(P, "Alex"));
+        CompletableFuture<ActionResult> reset = service.adminResetDailies(P);
+        mine(service, 3, "minecraft:stone");
+        DailyDay paid = today(service);
+        assertFalse(reset.isDone());
+        gated.release();
+        assertEquals(ActionResult.ALREADY_DONE, result(reset));
+        assertEquals(paid, today(service));
+        assertEquals(paid, storedDay());
+        assertChallengePaidOnce(service);
+    }
+
+    @Test
+    void completionQueuedBehindAnAdminResetPaysOnceOnTheNewDay() {
+        DeferredStorage gated = new DeferredStorage(storage, "events");
+        GameplayService service = start(gated, ALL, coins);
+        service.accept(new GameplayEvent.PlayerJoined(P, "Alex"));
+        mine(service, 3, "minecraft:stone");
         assertEquals(0, today(service).slot(0).orElseThrow().progress());
+        assertEquals(ActionResult.SUCCESS, result(service.adminResetDailies(P)));
+        gated.release();
+        assertChallengePaidOnce(service);
+        assertEquals(ActionResult.ALREADY_DONE, result(service.adminResetDailies(P)));
+        mine(service, 3, "minecraft:stone");
+        assertChallengePaidOnce(service);
+    }
+
+    private DailyDay storedDay() {
+        return storage.transactionBlocking("t", tx -> tx.dailies().find(P, TestClocks.TODAY)).orElseThrow();
+    }
+
+    private List<String> challengeKeys() {
+        return rows(CoinPurpose.CHALLENGE_REWARD).stream().map(CoinTransaction::key).toList();
+    }
+
+    private void assertChallengePaidOnce(GameplayService service) {
+        String key = CoinKeys.challenge(P, TestClocks.TODAY, 0);
+        assertTrue(today(service).slot(0).orElseThrow().paid());
         assertEquals(ServiceFakes.CHALLENGE_XP, ledger(service, XpSource.DAILY_CHALLENGE));
+        assertEquals(1, snap(service).xpToday().orElseThrow().get(XpSource.DAILY_CHALLENGE).events());
+        assertEquals(List.of(key), challengeKeys());
+        assertEquals(1, coins.calls().stream().filter(c -> c.key().equals(key)).count());
     }
 
     @Test

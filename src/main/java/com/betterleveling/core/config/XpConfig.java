@@ -38,16 +38,16 @@ public record XpConfig(long globalDailyCap, Map<XpSource, Long> sourceDailyCaps,
     }
 
     public static XpConfig defaults() {
-        return new XpConfig(400, Map.of(
+        return new XpConfig(650, Map.of(
                 XpSource.LOGIN, 20L,
                 XpSource.ACTIVE_TIME, 120L,
                 XpSource.QUEST, 160L,
-                XpSource.DAILY_CHALLENGE, 105L,
-                XpSource.DAILY_BONUS, 60L,
+                XpSource.DAILY_CHALLENGE, 300L,
+                XpSource.DAILY_BONUS, 100L,
                 XpSource.MINING, 60L,
                 XpSource.COMBAT, 60L,
                 XpSource.COBBLEMON, 100L),
-                20, ActiveTimeXp.defaults(), QuestXp.defaults(), 35, 60,
+                20, ActiveTimeXp.defaults(), QuestXp.defaults(), 35, 100,
                 MiningXp.defaults(), CombatXp.defaults(), CobblemonXp.defaults());
     }
 }

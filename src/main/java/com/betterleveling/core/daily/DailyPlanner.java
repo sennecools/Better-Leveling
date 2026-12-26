@@ -5,19 +5,26 @@ import com.betterleveling.core.event.GameplayEvent;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.random.RandomGenerator;
 
 /** Pure, immutable, thread-safe. Implemented by daily.ConfiguredDailyPlanner. CONTRACTS.md section 8. */
 public interface DailyPlanner {
 
-    /** picksPerDay distinct regular assignments in slots 0..picksPerDay-1, progress 0, unpaid. */
+    /** Up to picksPerDay distinct regular assignments from slot 0 and the bonus choices, progress 0, unpaid. */
     DailyDay generate(UUID player, LocalDate day, DailyContext context, RandomGenerator random);
 
-    /** Replacement for an incomplete regular slot, different from every current assignment; same slot. */
+    /** Like tryReroll, but throws IllegalStateException when no replacement is available. */
     DailyAssignment reroll(DailyDay day, int slot, DailyContext context, RandomGenerator random);
 
-    /** The bonus assignment, slot picksPerDay, bonus=true. */
+    /** Same-slot replacement different from every current assignment; empty means charge and count nothing. */
+    default Optional<DailyAssignment> tryReroll(DailyDay day, int slot, DailyContext context,
+                                                RandomGenerator random) {
+        return Optional.of(reroll(day, slot, context, random));
+    }
+
+    /** One extra bonus assignment after the last slot, bonus=true. */
     DailyAssignment bonus(DailyDay day, DailyContext context, RandomGenerator random);
 
     /** Applies the event to every matching incomplete assignment. Unchanged input returns an equal day. */

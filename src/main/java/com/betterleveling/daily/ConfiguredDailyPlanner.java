@@ -2,6 +2,7 @@ package com.betterleveling.daily;
 
 import com.betterleveling.core.config.BetterLevelingConfig;
 import com.betterleveling.core.config.ChallengeTemplate;
+import com.betterleveling.core.config.DailyConfig;
 import com.betterleveling.core.daily.ChallengeType;
 import com.betterleveling.core.daily.DailyAssignment;
 import com.betterleveling.core.daily.DailyContext;
@@ -16,8 +17,11 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.random.RandomGenerator;
 import java.util.stream.Collectors;
 
@@ -27,38 +31,44 @@ public final class ConfiguredDailyPlanner implements DailyPlanner {
     public static final int MAX_QUEST_BONUS_CHOICES = 3;
 
     private static final String ANY = "*";
+    private static final List<String> TIERS = List.of("medium", "hard", "expert");
 
+    private final DailyConfig daily;
+    private final ChallengeTargets targets;
     private final List<ChallengeTemplate> templates;
     private final List<ChallengeTemplate> generic;
-    private final int picksPerDay;
-    private final boolean questBonuses;
-    private final long challengeXp;
-    private final long challengeCoins;
-    private final long bonusXp;
-    private final long bonusCoins;
+    private final DailyConfig.Reward flatReward;
+    private final DailyConfig.Reward bonusReward;
 
     public ConfiguredDailyPlanner(BetterLevelingConfig config) {
+        this(config, (type, token) -> Set.of(token), message -> { });
+    }
+
+    public ConfiguredDailyPlanner(BetterLevelingConfig config, TargetLookup targets, Consumer<String> warn) {
         Objects.requireNonNull(config, "config");
-        this.templates = config.daily().templates();
+        this.daily = config.daily();
+        this.targets = new ChallengeTargets(Objects.requireNonNull(targets, "targets"),
+                Objects.requireNonNull(warn, "warn"));
+        this.templates = this.targets.filter(daily.templates());
         this.generic = templates.stream()
                 .filter(t -> t.type().requirement() == ChallengeType.Requirement.NONE)
                 .toList();
-        this.picksPerDay = config.daily().picksPerDay();
-        this.questBonuses = config.daily().questChallengeWeight() > 0;
-        this.challengeXp = config.xp().dailyChallengeXp();
-        this.challengeCoins = config.daily().challengeCoins();
-        this.bonusXp = config.xp().dailyBonusXp();
-        this.bonusCoins = config.daily().bonusCoins();
+        this.flatReward = new DailyConfig.Reward(config.xp().dailyChallengeXp(), daily.challengeCoins());
+        this.bonusReward = new DailyConfig.Reward(config.xp().dailyBonusXp(), daily.bonusCoins());
     }
 
     @Override
     public DailyDay generate(UUID player, LocalDate day, DailyContext context, RandomGenerator random) {
         Objects.requireNonNull(context, "context");
         Objects.requireNonNull(random, "random");
-        List<ChallengeTemplate> pool = supported(templates, context, Set.of());
+        List<ChallengeTemplate> pool = candidates(templates, context, Set.of());
         List<DailyAssignment> picked = new ArrayList<>();
-        for (int slot = 0; slot < picksPerDay; slot++) {
-            picked.add(fromTemplate(pool.remove(draw(pool, random)), slot, false));
+        int picksPerDay = daily.picksPerDay();
+        for (int slot = 0; slot < picksPerDay && !pool.isEmpty(); slot++) {
+            List<ChallengeTemplate> tiered = ofTier(pool, TIERS.get(slot % TIERS.size()));
+            ChallengeTemplate choice = draw(tiered.isEmpty() ? pool : tiered, random).orElseThrow();
+            pool.remove(choice);
+            picked.add(fromTemplate(choice, slot, false));
         }
         List<QuestRef> quests = eligibleQuests(context, Set.of());
         int slot = picksPerDay;
@@ -66,14 +76,20 @@ public final class ConfiguredDailyPlanner implements DailyPlanner {
             picked.add(fromQuest(quests.remove(random.nextInt(quests.size())), slot++));
         }
         if (slot == picksPerDay) {
-            Set<String> used = picked.stream().map(DailyAssignment::templateId).collect(Collectors.toSet());
-            picked.add(genericBonus(used, null, slot, random));
+            genericBonus(templateIds(picked), t -> true, slot, context, random).ifPresent(picked::add);
         }
-        return new DailyDay(player, day, 0, true, picked);
+        return new DailyDay(player, day, 0, picked.stream().anyMatch(DailyAssignment::bonus), picked);
     }
 
     @Override
     public DailyAssignment reroll(DailyDay day, int slot, DailyContext context, RandomGenerator random) {
+        return tryReroll(day, slot, context, random)
+                .orElseThrow(() -> new IllegalStateException("no replacement available for slot " + slot));
+    }
+
+    @Override
+    public Optional<DailyAssignment> tryReroll(DailyDay day, int slot, DailyContext context,
+                                               RandomGenerator random) {
         Objects.requireNonNull(day, "day");
         Objects.requireNonNull(context, "context");
         Objects.requireNonNull(random, "random");
@@ -82,18 +98,16 @@ public final class ConfiguredDailyPlanner implements DailyPlanner {
         if (current.completed()) {
             throw new IllegalArgumentException("slot " + slot + " is completed");
         }
-        Set<String> usedTemplates = usedTemplates(day);
+        String tier = daily.tierFor(current.templateId());
         if (current.bonus()) {
             if (bonusClaimed(day)) {
                 throw new IllegalArgumentException("a bonus challenge was already completed today");
             }
-            return bonusChoice(day, usedTemplates, current.templateId(), slot, context, random);
+            boolean quest = current.type() == ChallengeType.COMPLETE_QUEST;
+            return bonusChoice(day, t -> quest || t.tier().equals(tier), slot, context, random);
         }
-        List<ChallengeTemplate> pool = supported(templates, context, usedTemplates);
-        if (pool.isEmpty()) {
-            pool = except(generic, current.templateId());
-        }
-        return fromTemplate(pool.get(draw(pool, random)), slot, false);
+        List<ChallengeTemplate> pool = candidates(templates, context, templateIds(day.assignments()));
+        return draw(ofTier(pool, tier), random).map(t -> fromTemplate(t, slot, false));
     }
 
     @Override
@@ -102,8 +116,9 @@ public final class ConfiguredDailyPlanner implements DailyPlanner {
         Objects.requireNonNull(context, "context");
         Objects.requireNonNull(random, "random");
         int next = day.assignments().stream().mapToInt(DailyAssignment::slot).max().orElse(-1) + 1;
-        int slot = Math.max(picksPerDay, next);
-        return bonusChoice(day, usedTemplates(day), null, slot, context, random);
+        int slot = Math.max(daily.picksPerDay(), next);
+        return bonusChoice(day, t -> true, slot, context, random)
+                .orElseThrow(() -> new IllegalStateException("no bonus challenge available"));
     }
 
     @Override
@@ -140,31 +155,27 @@ public final class ConfiguredDailyPlanner implements DailyPlanner {
         return day.assignments().stream().anyMatch(a -> a.bonus() && a.completed());
     }
 
-    private DailyAssignment bonusChoice(DailyDay day, Set<String> usedTemplates, String currentTemplate, int slot,
-                                        DailyContext context, RandomGenerator random) {
+    private Optional<DailyAssignment> bonusChoice(DailyDay day, Predicate<ChallengeTemplate> allowed, int slot,
+                                                  DailyContext context, RandomGenerator random) {
         Set<String> shownQuests = day.assignments().stream()
                 .filter(a -> a.type() == ChallengeType.COMPLETE_QUEST)
                 .map(DailyAssignment::target)
                 .collect(Collectors.toSet());
         List<QuestRef> quests = eligibleQuests(context, shownQuests);
         if (!quests.isEmpty()) {
-            return fromQuest(quests.get(random.nextInt(quests.size())), slot);
+            return Optional.of(fromQuest(quests.get(random.nextInt(quests.size())), slot));
         }
-        return genericBonus(usedTemplates, currentTemplate, slot, random);
+        return genericBonus(templateIds(day.assignments()), allowed, slot, context, random);
     }
 
-    private DailyAssignment genericBonus(Set<String> usedTemplates, String currentTemplate, int slot,
-                                         RandomGenerator random) {
-        List<ChallengeTemplate> pool = generic.stream().filter(t -> !usedTemplates.contains(t.id()))
-                .collect(Collectors.toCollection(ArrayList::new));
-        if (pool.isEmpty()) {
-            pool = except(generic, currentTemplate);
-        }
-        return fromTemplate(pool.get(draw(pool, random)), slot, true);
+    private Optional<DailyAssignment> genericBonus(Set<String> used, Predicate<ChallengeTemplate> allowed, int slot,
+                                                   DailyContext context, RandomGenerator random) {
+        List<ChallengeTemplate> pool = candidates(generic, context, used).stream().filter(allowed).toList();
+        return draw(pool, random).map(t -> fromTemplate(t, slot, true));
     }
 
     private List<QuestRef> eligibleQuests(DailyContext context, Set<String> shown) {
-        if (!questBonuses || !context.supports(ChallengeType.COMPLETE_QUEST)) {
+        if (daily.questChallengeWeight() <= 0 || !context.supports(ChallengeType.COMPLETE_QUEST)) {
             return new ArrayList<>();
         }
         return context.questFrontier().stream()
@@ -174,61 +185,63 @@ public final class ConfiguredDailyPlanner implements DailyPlanner {
                 .collect(Collectors.toCollection(ArrayList::new));
     }
 
-    private static List<ChallengeTemplate> supported(List<ChallengeTemplate> source, DailyContext context,
-                                                     Set<String> used) {
+    private static List<ChallengeTemplate> candidates(List<ChallengeTemplate> source, DailyContext context,
+                                                      Set<String> used) {
         return source.stream()
-                .filter(t -> context.supports(t.type()) && !used.contains(t.id()))
+                .filter(t -> context.supports(t.type()) && t.eligibleAt(context.level()) && !used.contains(t.id()))
                 .collect(Collectors.toCollection(ArrayList::new));
     }
 
-    private static List<ChallengeTemplate> except(List<ChallengeTemplate> source, String templateId) {
-        return source.stream().filter(t -> !t.id().equals(templateId))
-                .collect(Collectors.toCollection(ArrayList::new));
+    private static List<ChallengeTemplate> ofTier(List<ChallengeTemplate> source, String tier) {
+        return source.stream().filter(t -> t.tier().equals(tier)).toList();
     }
 
-    private static Set<String> usedTemplates(DailyDay day) {
-        return day.assignments().stream().map(DailyAssignment::templateId).collect(Collectors.toSet());
+    private static Set<String> templateIds(List<DailyAssignment> assignments) {
+        return assignments.stream().map(DailyAssignment::templateId).collect(Collectors.toSet());
     }
 
-    private static int draw(List<ChallengeTemplate> pool, RandomGenerator random) {
+    private static Optional<ChallengeTemplate> draw(List<ChallengeTemplate> pool, RandomGenerator random) {
+        if (pool.isEmpty()) {
+            return Optional.empty();
+        }
         long total = 0;
         for (ChallengeTemplate template : pool) {
             total = Math.addExact(total, template.weight());
         }
-        if (total <= 0) {
-            throw new IllegalStateException("no daily challenge candidates");
-        }
         long roll = random.nextLong(total);
-        for (int i = 0; i < pool.size(); i++) {
-            roll -= pool.get(i).weight();
+        for (ChallengeTemplate template : pool) {
+            roll -= template.weight();
             if (roll < 0) {
-                return i;
+                return Optional.of(template);
             }
         }
         throw new IllegalStateException("weighted draw out of range");
     }
 
     private DailyAssignment fromTemplate(ChallengeTemplate t, int slot, boolean bonus) {
+        DailyConfig.Reward reward = bonus ? bonusReward : daily.tierRewards().getOrDefault(t.tier(), flatReward);
         return new DailyAssignment(slot, t.id(), t.type(), t.target(), t.description(), t.amount(), 0, bonus,
-                bonus ? bonusXp : challengeXp, bonus ? bonusCoins : challengeCoins, false);
+                reward.xp(), reward.coins(), false);
     }
 
     private DailyAssignment fromQuest(QuestRef quest, int slot) {
         return new DailyAssignment(slot, DailyAssignment.QUEST_TEMPLATE_ID, ChallengeType.COMPLETE_QUEST,
-                quest.questId(), "Complete quest: " + quest.title(), 1, 0, true, bonusXp, bonusCoins, false);
+                quest.questId(), "Complete quest: " + quest.title(), 1, 0, true, bonusReward.xp(),
+                bonusReward.coins(), false);
     }
 
-    private static int increment(DailyAssignment assignment, GameplayEvent event) {
+    private int increment(DailyAssignment assignment, GameplayEvent event) {
+        ChallengeType type = assignment.type();
         String target = assignment.target();
         return switch (event) {
-            case GameplayEvent.ItemCrafted e -> matches(target, e.itemId()) ? e.count() : 0;
-            case GameplayEvent.ItemObtained e -> matches(target, e.itemId()) ? e.count() : 0;
-            case GameplayEvent.BlockMined e -> matches(target, e.blockId()) ? 1 : 0;
+            case GameplayEvent.ItemCrafted e -> targets.matches(type, target, e.itemId()) ? e.count() : 0;
+            case GameplayEvent.ItemObtained e -> targets.matches(type, target, e.itemId()) ? e.count() : 0;
+            case GameplayEvent.BlockMined e -> targets.matches(type, target, e.blockId()) ? 1 : 0;
             case GameplayEvent.MobKilled e ->
-                    target.equals(e.entityTypeId()) || (ANY.equals(target) && e.hostile()) ? 1 : 0;
+                    (e.hostile() || !ANY.equals(target)) && targets.matches(type, target, e.entityTypeId()) ? 1 : 0;
             case GameplayEvent.ActivePlaytime e -> e.minutes();
-            case GameplayEvent.PokemonCaught e -> switch (assignment.type()) {
-                case CATCH_POKEMON -> matches(target, e.speciesId()) ? 1 : 0;
+            case GameplayEvent.PokemonCaught e -> switch (type) {
+                case CATCH_POKEMON -> targets.matches(type, target, e.speciesId()) ? 1 : 0;
                 case CATCH_TYPE -> e.types().contains(target) ? 1 : 0;
                 default -> 0;
             };
@@ -240,9 +253,5 @@ public final class ConfiguredDailyPlanner implements DailyPlanner {
             case GameplayEvent.PlayerLeft e -> 0;
             case GameplayEvent.PokedexEntryAdded e -> 0;
         };
-    }
-
-    private static boolean matches(String target, String id) {
-        return ANY.equals(target) || target.equals(id);
     }
 }

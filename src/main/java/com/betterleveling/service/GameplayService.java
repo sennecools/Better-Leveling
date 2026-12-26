@@ -465,6 +465,9 @@ public final class GameplayService implements LevelingService, GameplayEventSink
         }
         Optional<DailyContext> context = online.contains(player) ? Optional.of(context(player)) : Optional.empty();
         return run("admin-dailies", player, work -> {
+            if (work.day().stream().flatMap(day -> day.assignments().stream()).anyMatch(a -> a.paid())) {
+                return ActionResult.ALREADY_DONE;
+            }
             work.deleteDay();
             context.ifPresent(work::ensureDay);
             return ActionResult.SUCCESS;

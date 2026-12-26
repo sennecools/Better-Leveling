@@ -15,8 +15,11 @@ import com.betterleveling.core.event.GameplayEvent;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.SplittableRandom;
 import java.util.UUID;
@@ -56,15 +59,41 @@ class ConfiguredDailyPlannerTest {
 
     private static BetterLevelingConfig withDaily(int picks, int questWeight, long challengeCoins, long bonusCoins,
                                                   List<ChallengeTemplate> templates) {
+        return withDaily(picks, questWeight, challengeCoins, bonusCoins, templates, Map.of());
+    }
+
+    private static BetterLevelingConfig withDaily(int picks, int questWeight, long challengeCoins, long bonusCoins,
+                                                  List<ChallengeTemplate> templates,
+                                                  Map<String, DailyConfig.Reward> tierRewards) {
         DailyConfig d = DEFAULTS.daily();
         DailyConfig daily = new DailyConfig(d.resetZone(), picks, d.rerollsPerDay(), d.freeRerollsPerDay(),
-                d.rerollPrice(), d.bonusPrice(), challengeCoins, bonusCoins, questWeight, d.retentionDays(), templates);
+                d.rerollPrice(), d.bonusPrice(), challengeCoins, bonusCoins, questWeight, d.retentionDays(), templates,
+                tierRewards);
         return new BetterLevelingConfig(DEFAULTS.configVersion(), DEFAULTS.progression(), DEFAULTS.xp(), daily,
                 DEFAULTS.cosmetics(), DEFAULTS.presentation(), DEFAULTS.integrations(), DEFAULTS.storage());
     }
 
     private static ChallengeTemplate t(String id, ChallengeType type, String target, int amount, int weight) {
         return new ChallengeTemplate(id, type, target, amount, weight, "Do " + id);
+    }
+
+    private static ChallengeTemplate t(String id, String tier, int minLevel, int maxLevel) {
+        return new ChallengeTemplate(id, ChallengeType.MINE_BLOCK, "*", 10, 1, "Do " + id, tier, minLevel, maxLevel);
+    }
+
+    private static DailyAssignment from(int slot, ChallengeTemplate t, boolean bonus) {
+        return new DailyAssignment(slot, t.id(), t.type(), t.target(), t.description(), t.amount(), 0, bonus, 1, 1,
+                false);
+    }
+
+    private static List<String> ids(DailyDay day) {
+        return day.assignments().stream().map(DailyAssignment::templateId).toList();
+    }
+
+    private static void assertDefaultReward(DailyAssignment a) {
+        DailyConfig.Reward tier = DEFAULTS.daily().tierRewards().get(DEFAULTS.daily().tierFor(a.templateId()));
+        assertEquals(a.bonus() ? DEFAULTS.xp().dailyBonusXp() : tier.xp(), a.xpReward(), a.templateId());
+        assertEquals(a.bonus() ? DEFAULTS.daily().bonusCoins() : tier.coins(), a.coinReward(), a.templateId());
     }
 
     private static DailyDay dayOf(DailyAssignment... assignments) {
@@ -102,9 +131,7 @@ class ConfiguredDailyPlannerTest {
         for (DailyAssignment a : first.assignments()) {
             assertEquals(0, a.progress());
             assertFalse(a.paid());
-            assertEquals(a.bonus() ? DEFAULTS.xp().dailyBonusXp() : DEFAULTS.xp().dailyChallengeXp(), a.xpReward());
-            assertEquals(a.bonus() ? DEFAULTS.daily().bonusCoins() : DEFAULTS.daily().challengeCoins(),
-                    a.coinReward());
+            assertDefaultReward(a);
         }
     }
 
@@ -210,21 +237,57 @@ class ConfiguredDailyPlannerTest {
                 assertFalse(next.bonus());
                 assertNotEquals(ChallengeType.COMPLETE_QUEST, next.type());
                 assertFalse(used.contains(next.templateId()), next.templateId());
-                assertEquals(DEFAULTS.xp().dailyChallengeXp(), next.xpReward());
+                assertEquals(DEFAULTS.daily().tierFor(day.slot(slot).orElseThrow().templateId()),
+                        DEFAULTS.daily().tierFor(next.templateId()));
+                assertDefaultReward(next);
             }
         }
     }
 
     @Test
-    void rerollOfRegularSlotFallsBackToAnotherGenericTemplate() {
+    void tryRerollIsEmptyWhenEveryTemplateIsOnTheDay() {
         ConfiguredDailyPlanner planner = new ConfiguredDailyPlanner(withDaily(3, 0, 0, 0, FOUR_GENERIC));
         for (int salt = 0; salt < 100; salt++) {
             DailyDay day = planner.generate(P, DAY, NONE, rng(salt));
-            assertEquals(4, day.assignments().size());
-            String current = day.slot(1).orElseThrow().templateId();
-            DailyAssignment next = planner.reroll(day, 1, NONE, rng(salt + 1));
-            assertNotEquals(current, next.templateId());
-            assertFalse(next.bonus());
+            assertEquals(4, Set.copyOf(ids(day)).size());
+            for (int slot = 0; slot < 4; slot++) {
+                assertEquals(Optional.empty(), planner.tryReroll(day, slot, NONE, rng(salt + 1)));
+            }
+        }
+    }
+
+    @Test
+    void rerollStaysInTheTierAndTryRerollIsEmptyWithoutASpare() {
+        List<ChallengeTemplate> templates = List.of(t("m1", "medium", 1, 100), t("m2", "medium", 1, 100),
+                t("m3", "medium", 1, 100), t("h1", "hard", 1, 100), t("h2", "hard", 1, 100),
+                t("e1", "expert", 1, 100));
+        ConfiguredDailyPlanner planner = new ConfiguredDailyPlanner(withDaily(3, 0, 7, 0, templates,
+                Map.of("hard", new DailyConfig.Reward(90, 900))));
+        DailyDay day = dayOf(from(0, templates.get(0), false), from(1, templates.get(3), false),
+                from(2, templates.get(5), false));
+        Set<String> medium = new HashSet<>();
+        for (int salt = 0; salt < 100; salt++) {
+            medium.add(planner.tryReroll(day, 0, NONE, rng(salt)).orElseThrow().templateId());
+            DailyAssignment hard = planner.tryReroll(day, 1, NONE, rng(salt)).orElseThrow();
+            assertEquals("h2", hard.templateId());
+            assertEquals(1, hard.slot());
+            assertEquals(90, hard.xpReward());
+            assertEquals(900, hard.coinReward());
+            assertEquals(Optional.empty(), planner.tryReroll(day, 2, NONE, rng(salt)));
+        }
+        assertEquals(Set.of("m2", "m3"), medium);
+    }
+
+    @Test
+    void rerollOnlyOffersTemplatesForTheCurrentLevel() {
+        List<ChallengeTemplate> templates = List.of(t("low", "medium", 1, 19), t("high", "medium", 20, 100),
+                t("h1", "hard", 1, 100), t("h2", "hard", 1, 100), t("m1", "medium", 1, 100));
+        ConfiguredDailyPlanner planner = new ConfiguredDailyPlanner(withDaily(1, 0, 0, 0, templates));
+        DailyDay day = dayOf(from(0, templates.get(4), false));
+        for (int salt = 0; salt < 50; salt++) {
+            assertEquals("low", planner.tryReroll(day, 0, NONE.withLevel(19), rng(salt)).orElseThrow().templateId());
+            assertEquals("high", planner.tryReroll(day, 0, NONE.withLevel(20), rng(salt)).orElseThrow().templateId());
+            assertEquals(Optional.empty(), planner.tryReroll(day, 0, NONE.withLevel(101), rng(salt)));
         }
     }
 
@@ -250,12 +313,14 @@ class ConfiguredDailyPlannerTest {
 
     @Test
     void rerollOfGenericBonusDiffersFromCurrent() {
-        ConfiguredDailyPlanner planner = new ConfiguredDailyPlanner(withDaily(3, 0, 0, 0, FOUR_GENERIC));
+        List<ChallengeTemplate> five = new ArrayList<>(FOUR_GENERIC);
+        five.add(t("g5", ChallengeType.OBTAIN_ITEM, "*", 30, 1));
+        ConfiguredDailyPlanner planner = new ConfiguredDailyPlanner(withDaily(3, 0, 0, 0, five));
         DailyDay day = planner.generate(P, DAY, NONE, rng(0));
         DailyAssignment current = bonuses(day).get(0);
         DailyAssignment next = planner.reroll(day, current.slot(), NONE, rng(1));
         assertTrue(next.bonus());
-        assertNotEquals(current.templateId(), next.templateId());
+        assertFalse(ids(day).contains(next.templateId()), next.templateId());
         DailyAssignment withQuest = PLANNER.reroll(dayOf(a(0, ChallengeType.MINE_BLOCK, "*", 5),
                 new DailyAssignment(3, "mine_any", ChallengeType.MINE_BLOCK, "*", "d", 5, 0, true, 60, 0, false)),
                 3, TWO_QUESTS, rng(2));
@@ -415,6 +480,197 @@ class ConfiguredDailyPlannerTest {
         assertSame(day, result.day());
         assertTrue(result.newlyCompleted().isEmpty());
         assertEquals(day, PLANNER.apply(day, new GameplayEvent.ActivePlaytime(P, 5)).day());
+    }
+
+    @Test
+    void weightsDecideWithinATier() {
+        List<ChallengeTemplate> templates = List.of(t("heavy", ChallengeType.MINE_BLOCK, "*", 10, 97),
+                t("l1", ChallengeType.KILL_MOB, "*", 5, 1), t("l2", ChallengeType.CRAFT_ITEM, "*", 8, 1),
+                t("l3", ChallengeType.ACTIVE_TIME, "*", 30, 1));
+        ConfiguredDailyPlanner planner = new ConfiguredDailyPlanner(withDaily(1, 0, 0, 0, templates));
+        int heavy = 0;
+        for (int salt = 0; salt < 1000; salt++) {
+            if (regular(planner.generate(P, DAY, NONE, rng(salt))).get(0).templateId().equals("heavy")) {
+                heavy++;
+            }
+        }
+        assertTrue(heavy > 920 && heavy < 1000, "heavy drawn " + heavy + " times");
+    }
+
+    @Test
+    void tierRewardsPayRegularPicksAndMissingTiersPayFlat() {
+        List<ChallengeTemplate> templates = List.of(t("m1", "medium", 1, 100), t("h1", "hard", 1, 100),
+                t("e1", "expert", 1, 100), t("m2", "medium", 1, 100), t("h2", "hard", 1, 100),
+                t("e2", "expert", 1, 100));
+        BetterLevelingConfig config = withDaily(5, 0, 7, 11, templates,
+                Map.of("hard", new DailyConfig.Reward(90, 900), "expert", new DailyConfig.Reward(160, 1600)));
+        ConfiguredDailyPlanner planner = new ConfiguredDailyPlanner(config);
+        long flat = config.xp().dailyChallengeXp();
+        Map<String, List<Long>> expected = Map.of("medium", List.of(flat, 7L), "hard", List.of(90L, 900L),
+                "expert", List.of(160L, 1600L));
+        Set<String> tiers = new HashSet<>();
+        for (int salt = 0; salt < 100; salt++) {
+            DailyDay day = planner.generate(P, DAY, NONE, rng(salt));
+            assertEquals(6, Set.copyOf(ids(day)).size());
+            for (DailyAssignment a : regular(day)) {
+                String tier = config.daily().tierFor(a.templateId());
+                tiers.add(tier);
+                assertEquals(expected.get(tier), List.of(a.xpReward(), a.coinReward()), a.templateId());
+            }
+            DailyAssignment bonus = bonuses(day).get(0);
+            assertEquals(config.xp().dailyBonusXp(), bonus.xpReward());
+            assertEquals(11, bonus.coinReward());
+        }
+        assertEquals(Set.of("medium", "hard", "expert"), tiers);
+    }
+
+    @Test
+    void slotsCycleThroughTheTiers() {
+        List<ChallengeTemplate> templates = List.of(t("m1", "medium", 1, 100), t("m2", "medium", 1, 100),
+                t("m3", "medium", 1, 100), t("h1", "hard", 1, 100), t("h2", "hard", 1, 100),
+                t("e1", "expert", 1, 100), t("e2", "expert", 1, 100));
+        BetterLevelingConfig config = withDaily(4, 0, 0, 0, templates);
+        ConfiguredDailyPlanner planner = new ConfiguredDailyPlanner(config);
+        for (int salt = 0; salt < 100; salt++) {
+            DailyDay day = planner.generate(P, DAY, NONE, rng(salt));
+            assertEquals(List.of("medium", "hard", "expert", "medium"),
+                    regular(day).stream().map(a -> config.daily().tierFor(a.templateId())).toList());
+            assertEquals(5, Set.copyOf(ids(day)).size());
+        }
+    }
+
+    @Test
+    void aScarceTierIsFilledFromTheOtherTiers() {
+        List<ChallengeTemplate> templates = List.of(t("m1", "medium", 1, 100), t("m2", "medium", 1, 100),
+                t("h1", "hard", 1, 100), t("e1", "expert", 50, 100));
+        BetterLevelingConfig config = withDaily(3, 0, 0, 0, templates);
+        ConfiguredDailyPlanner planner = new ConfiguredDailyPlanner(config);
+        for (int salt = 0; salt < 100; salt++) {
+            DailyDay low = planner.generate(P, DAY, NONE, rng(salt));
+            assertEquals(List.of("medium", "hard", "medium"),
+                    regular(low).stream().map(a -> config.daily().tierFor(a.templateId())).toList());
+            assertEquals(3, Set.copyOf(ids(low)).size());
+            assertTrue(bonuses(low).isEmpty());
+            DailyDay high = planner.generate(P, DAY, NONE.withLevel(50), rng(salt));
+            assertEquals("e1", high.slot(2).orElseThrow().templateId());
+        }
+    }
+
+    @Test
+    void legacyTemplatesWithoutTiersPayTheFlatReward() {
+        ConfiguredDailyPlanner planner = new ConfiguredDailyPlanner(withDaily(3, 0, 7, 11, FOUR_GENERIC));
+        DailyDay day = planner.generate(P, DAY, NONE, rng(0));
+        assertEquals(3, regular(day).size());
+        for (DailyAssignment a : regular(day)) {
+            assertEquals(DEFAULTS.xp().dailyChallengeXp(), a.xpReward());
+            assertEquals(7, a.coinReward());
+        }
+        assertEquals(11, bonuses(day).get(0).coinReward());
+    }
+
+    @Test
+    void levelBandsLimitPicksAndTheGenericBonus() {
+        List<ChallengeTemplate> templates = List.of(t("low1", "medium", 1, 19), t("low2", "medium", 1, 19),
+                t("high1", "medium", 20, 100), t("high2", "medium", 20, 100));
+        ConfiguredDailyPlanner planner = new ConfiguredDailyPlanner(withDaily(1, 0, 0, 0, templates));
+        for (int salt = 0; salt < 100; salt++) {
+            assertEquals(Set.of("low1", "low2"), Set.copyOf(ids(planner.generate(P, DAY, NONE, rng(salt)))));
+            assertEquals(Set.of("low1", "low2"),
+                    Set.copyOf(ids(planner.generate(P, DAY, NONE.withLevel(19), rng(salt)))));
+            assertEquals(Set.of("high1", "high2"),
+                    Set.copyOf(ids(planner.generate(P, DAY, NONE.withLevel(20), rng(salt)))));
+        }
+    }
+
+    @Test
+    void unresolvedTargetsAreDroppedWithAWarningAndTheDayShrinks() {
+        List<ChallengeTemplate> templates = List.of(t("stone", ChallengeType.MINE_BLOCK, "minecraft:stone", 10, 1),
+                t("time", ChallengeType.ACTIVE_TIME, "*", 30, 1),
+                t("bad_block", ChallengeType.MINE_BLOCK, "gone:ore", 10, 50),
+                t("bad_item", ChallengeType.OBTAIN_ITEM, "#gone:gems", 10, 50),
+                t("bad_craft", ChallengeType.CRAFT_ITEM, "gone:gear", 10, 50),
+                t("bad_mob", ChallengeType.KILL_MOB, "gone:beast", 10, 50));
+        List<String> warnings = new ArrayList<>();
+        ConfiguredDailyPlanner planner = new ConfiguredDailyPlanner(withDaily(3, 0, 0, 0, templates),
+                (type, token) -> token.equals("minecraft:stone") ? Set.of(token) : Set.of(), warnings::add);
+        for (int salt = 0; salt < 50; salt++) {
+            DailyDay day = planner.generate(P, DAY, NONE, rng(salt));
+            assertEquals(2, day.assignments().size());
+            assertEquals(Set.of("stone", "time"), Set.copyOf(ids(day)));
+            assertFalse(day.bonusPurchased());
+            assertEquals(Optional.empty(), planner.tryReroll(day, 0, NONE, rng(salt)));
+        }
+        for (String token : List.of("gone:ore", "#gone:gems", "gone:gear", "gone:beast")) {
+            assertTrue(warnings.stream().anyMatch(w -> w.contains(token)), token + " not in " + warnings);
+        }
+    }
+
+    @Test
+    void aListKeepsItsKnownTargetsAndWarnsAboutTheOthers() {
+        List<ChallengeTemplate> templates = List.of(
+                t("mixed", ChallengeType.MINE_BLOCK, "minecraft:stone,gone:ore", 10, 1),
+                t("time", ChallengeType.ACTIVE_TIME, "*", 30, 1));
+        List<String> warnings = new ArrayList<>();
+        ConfiguredDailyPlanner planner = new ConfiguredDailyPlanner(withDaily(1, 0, 0, 0, templates),
+                (type, token) -> token.equals("minecraft:stone") ? Set.of(token) : Set.of(), warnings::add);
+        DailyDay day = planner.generate(P, DAY, NONE, rng(0));
+        assertEquals(Set.of("mixed", "time"), Set.copyOf(ids(day)));
+        assertEquals(1, warnings.size());
+        assertTrue(warnings.get(0).contains("gone:ore"), warnings.get(0));
+        DailyDay after = planner.apply(day, new GameplayEvent.BlockMined(P, "minecraft:stone")).day();
+        assertEquals(1, after.assignments().stream().mapToInt(DailyAssignment::progress).sum());
+    }
+
+    @Test
+    void lookupIsOnlyAskedForConcreteItemBlockAndMobTargets() {
+        List<ChallengeTemplate> templates = new ArrayList<>(FOUR_GENERIC);
+        templates.add(t("pikachu", ChallengeType.CATCH_POKEMON, "cobblemon:pikachu", 1, 1));
+        templates.add(t("fire", ChallengeType.CATCH_TYPE, "fire", 1, 1));
+        templates.add(t("logs", ChallengeType.MINE_BLOCK, "#minecraft:logs", 1, 1));
+        Set<String> asked = new HashSet<>();
+        ConfiguredDailyPlanner planner = new ConfiguredDailyPlanner(withDaily(3, 0, 0, 0, templates),
+                (type, token) -> {
+                    asked.add(type + " " + token);
+                    return Set.of("minecraft:oak_log");
+                }, w -> { });
+        planner.generate(P, DAY, ALL, rng(0));
+        assertEquals(Set.of("MINE_BLOCK #minecraft:logs"), asked);
+    }
+
+    @Test
+    void tagAndListTargetsMatchEveryResolvedId() {
+        Map<String, Set<String>> registry = Map.of(
+                "CRAFT_ITEM #minecraft:planks", Set.of("minecraft:oak_planks", "minecraft:birch_planks"),
+                "OBTAIN_ITEM minecraft:coal", Set.of("minecraft:coal"),
+                "OBTAIN_ITEM #c:gems", Set.of("minecraft:diamond"),
+                "MINE_BLOCK #minecraft:logs", Set.of("minecraft:oak_log"),
+                "KILL_MOB #minecraft:skeletons", Set.of("minecraft:skeleton", "minecraft:stray"),
+                "KILL_MOB minecraft:cow", Set.of("minecraft:cow"));
+        List<ChallengeTemplate> templates = List.of(
+                t("craft", ChallengeType.CRAFT_ITEM, "#minecraft:planks", 50, 1),
+                t("obtain", ChallengeType.OBTAIN_ITEM, "minecraft:coal, #c:gems", 50, 1),
+                t("mine", ChallengeType.MINE_BLOCK, "#minecraft:logs", 50, 1),
+                t("kill", ChallengeType.KILL_MOB, "#minecraft:skeletons,minecraft:cow", 50, 1),
+                t("kill_any", ChallengeType.KILL_MOB, "*", 50, 1));
+        ConfiguredDailyPlanner planner = new ConfiguredDailyPlanner(withDaily(4, 0, 0, 0, templates),
+                (type, token) -> registry.getOrDefault(type + " " + token, Set.of()), w -> { });
+        DailyDay day = dayOf(from(0, templates.get(0), false), from(1, templates.get(1), false),
+                from(2, templates.get(2), false), from(3, templates.get(3), false), from(4, templates.get(4), false));
+        List<GameplayEvent> events = List.of(new GameplayEvent.ItemCrafted(P, "minecraft:birch_planks", 4),
+                new GameplayEvent.ItemCrafted(P, "minecraft:stick", 9),
+                new GameplayEvent.ItemObtained(P, "minecraft:coal", 2),
+                new GameplayEvent.ItemObtained(P, "minecraft:diamond", 3),
+                new GameplayEvent.ItemObtained(P, "minecraft:dirt", 9),
+                new GameplayEvent.BlockMined(P, "minecraft:oak_log"),
+                new GameplayEvent.BlockMined(P, "minecraft:stone"),
+                new GameplayEvent.MobKilled(P, "minecraft:stray", true),
+                new GameplayEvent.MobKilled(P, "minecraft:cow", false),
+                new GameplayEvent.MobKilled(P, "minecraft:zombie", true),
+                new GameplayEvent.MobKilled(P, "minecraft:pig", false));
+        for (GameplayEvent event : events) {
+            day = planner.apply(day, event).day();
+        }
+        assertEquals(List.of(4, 5, 1, 2, 2), progress(day));
     }
 
     private static List<Integer> progress(DailyDay day) {

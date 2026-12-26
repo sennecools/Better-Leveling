@@ -24,8 +24,10 @@ import java.lang.reflect.RecordComponent;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 /** JSON form of the {@link BetterLevelingConfig} record tree; CONTRACTS.md section 4. */
@@ -41,6 +43,16 @@ public final class ConfigCodec {
             .registerTypeAdapterFactory(new PathTrackingRecords())
             .create();
 
+    private static final String TIER_REWARDS = "tierRewards";
+    private static final List<String> REWARD_FIELDS = List.of("xp", "coins");
+
+    /** Reward defaults of releases before tierRewards; they fill the gaps of files that do not declare it. */
+    private static final String PRE_TIER_DEFAULTS = """
+            {"xp": {"globalDailyCap": 400, "dailyChallengeXp": 35, "dailyBonusXp": 60,
+                    "sourceDailyCaps": {"DAILY_CHALLENGE": 105, "DAILY_BONUS": 60}},
+             "daily": {"challengeCoins": 0, "bonusCoins": 0}}
+            """;
+
     private ConfigCodec() {
     }
 
@@ -49,19 +61,20 @@ public final class ConfigCodec {
     }
 
     public static BetterLevelingConfig fromJson(String json) throws ConfigException {
-        JsonElement user;
+        JsonElement parsed;
         try {
-            user = JsonParser.parseString(json);
+            parsed = JsonParser.parseString(json);
         } catch (JsonParseException e) {
             throw new ConfigException("invalid JSON: " + e.getMessage(), e);
         }
-        if (!user.isJsonObject()) {
+        if (!(parsed instanceof JsonObject user)) {
             throw new ConfigException("$: expected a JSON object");
         }
         for (String key : unknownKeys(user)) {
             LOG.warn("Ignoring unknown config key {}", key);
         }
-        JsonElement merged = merge(GSON.toJsonTree(BetterLevelingConfig.defaults(), BetterLevelingConfig.class), user);
+        requireCompleteRewards(member(user, "daily", TIER_REWARDS));
+        JsonElement merged = merge(mergeBase(user), user);
         BetterLevelingConfig config;
         try {
             config = GSON.fromJson(merged, BetterLevelingConfig.class);
@@ -74,6 +87,57 @@ public final class ConfigCodec {
             throw new ConfigException("$.progression: XP curve overflows before maxLevel", e);
         }
         return config;
+    }
+
+    /** The defaults for what the file leaves out; a tier it does not list falls back to the flat reward. */
+    private static JsonElement mergeBase(JsonObject user) {
+        JsonObject base = GSON.toJsonTree(BetterLevelingConfig.defaults()).getAsJsonObject();
+        base.getAsJsonObject("daily").add(TIER_REWARDS, new JsonObject());
+        if (member(user, "progression", "milestones") == null
+                && member(user, "cosmetics", "catalog") instanceof JsonArray catalog) {
+            keepCatalogCosmetics(base.getAsJsonObject("progression").getAsJsonArray("milestones"), catalog);
+        }
+        boolean tiered = member(user, "daily", TIER_REWARDS) != null;
+        return tiered ? base : merge(base, JsonParser.parseString(PRE_TIER_DEFAULTS));
+    }
+
+    /** Default milestones keep their level, coins and perks but only grant cosmetics the file's catalog has. */
+    private static void keepCatalogCosmetics(JsonArray milestones, JsonArray catalog) {
+        Set<JsonElement> ids = new HashSet<>();
+        for (JsonElement cosmetic : catalog) {
+            if (cosmetic instanceof JsonObject definition) {
+                ids.add(definition.get("id"));
+            }
+        }
+        for (JsonElement milestone : milestones) {
+            milestone.getAsJsonObject().getAsJsonArray("cosmeticIds").asList().removeIf(id -> !ids.contains(id));
+        }
+    }
+
+    private static JsonElement member(JsonObject user, String section, String key) {
+        return user.get(section) instanceof JsonObject object ? object.get(key) : null;
+    }
+
+    /** Gson reads an absent long as 0, which would silently pay nothing. */
+    private static void requireCompleteRewards(JsonElement tierRewards) throws ConfigException {
+        if (tierRewards == null) {
+            return;
+        }
+        if (!(tierRewards instanceof JsonObject tiers)) {
+            throw new ConfigException("$.daily." + TIER_REWARDS + ": expected an object");
+        }
+        for (Map.Entry<String, JsonElement> tier : tiers.entrySet()) {
+            String path = "$.daily." + TIER_REWARDS + "." + tier.getKey();
+            if (!(tier.getValue() instanceof JsonObject reward)) {
+                throw new ConfigException(path + ": expected an object with " + REWARD_FIELDS);
+            }
+            for (String field : REWARD_FIELDS) {
+                JsonElement value = reward.get(field);
+                if (value == null || value.isJsonNull()) {
+                    throw new ConfigException(path + ": missing or null value: " + field);
+                }
+            }
+        }
     }
 
     private static JsonElement merge(JsonElement base, JsonElement override) {

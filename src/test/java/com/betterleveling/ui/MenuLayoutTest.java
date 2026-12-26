@@ -31,4 +31,19 @@ class MenuLayoutTest {
         assertEquals(1, MenuLayout.pages(36, 36));
         assertEquals(2, MenuLayout.pages(37, 36));
     }
+
+    @Test
+    void builtInSizedCategoriesStayOnOnePage() {
+        for (int count = 1; count <= 20; count++) {
+            assertEquals(1, MenuLayout.pages(count, 36), count + " entries");
+        }
+    }
+
+    @Test
+    void largeCatalogsOpenANewPageOnlyWhenTheLastOneIsFull() {
+        for (int full = 1; full <= 5; full++) {
+            assertEquals(full, MenuLayout.pages(full * 36, 36), full + " full pages");
+            assertEquals(full + 1, MenuLayout.pages(full * 36 + 1, 36), full + " full pages and one entry");
+        }
+    }
 }

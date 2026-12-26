@@ -129,7 +129,7 @@ final class PlayerWork {
     /** Loads or generates today with salt 0 and always announces it. */
     void ensureDay(DailyContext context) {
         if (day.isEmpty()) {
-            setDay(rules.dailies().generate(player, today, context, random(today, 0)));
+            setDay(rules.dailies().generate(player, today, context.withLevel(record.level()), random(today, 0)));
         }
         dayAnnounce = true;
     }

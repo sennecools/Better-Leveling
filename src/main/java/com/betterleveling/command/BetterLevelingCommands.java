@@ -208,12 +208,25 @@ public final class BetterLevelingCommands {
     private static LiteralArgumentBuilder<CommandSourceStack> resetDailies() {
         return literal("resetdailies").then(playerArgument()
                 .executes(context -> admin(context, LevelingService::adminResetDailies,
-                        name -> "Reset the dailies of " + name)));
+                        name -> "Reset the dailies of " + name, BetterLevelingCommands::resetDailiesFailure)));
+    }
+
+    static String resetDailiesFailure(ActionResult result, String name) {
+        return result == ActionResult.ALREADY_DONE
+                ? "Cannot reset the dailies of " + name + ": a reward was already paid today."
+                        + " New challenges come at the next daily reset."
+                : ResultMessages.describe(result);
     }
 
     private static int admin(CommandContext<CommandSourceStack> context,
                              BiFunction<LevelingService, UUID, CompletableFuture<ActionResult>> action,
                              Function<String, String> done) {
+        return admin(context, action, done, (result, name) -> ResultMessages.describe(result));
+    }
+
+    private static int admin(CommandContext<CommandSourceStack> context,
+                             BiFunction<LevelingService, UUID, CompletableFuture<ActionResult>> action,
+                             Function<String, String> done, BiFunction<ActionResult, String, String> failed) {
         CommandSourceStack source = context.getSource();
         ServerContext server = running(source).orElse(null);
         if (server == null) {
@@ -232,7 +245,7 @@ public final class BetterLevelingCommands {
             } else if (result == ActionResult.SUCCESS) {
                 source.sendSuccess(() -> Component.literal(done.apply(display)), true);
             } else {
-                fail(source, ResultMessages.describe(result));
+                fail(source, failed.apply(result, display));
             }
         });
         return Command.SINGLE_SUCCESS;

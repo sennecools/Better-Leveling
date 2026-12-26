@@ -100,15 +100,26 @@ sealed interface PurchaseEffect {
             if (!work.today().equals(day)) {
                 return ActionResult.NOT_ELIGIBLE;
             }
-            return checkReroll(work.day(), slot, work.rules().config().daily(), paid, expectedRerollsUsed);
+            ActionResult valid = checkReroll(work.day(), slot, work.rules().config().daily(), paid,
+                    expectedRerollsUsed);
+            if (valid != ActionResult.SUCCESS) {
+                return valid;
+            }
+            return replacement(work).isPresent() ? ActionResult.SUCCESS : ActionResult.NOT_ELIGIBLE;
         }
 
         @Override
         public void apply(PlayerWork work) {
             DailyDay current = work.day().orElseThrow();
-            int used = current.rerollsUsed() + 1;
-            DailyAssignment next = work.rules().dailies().reroll(current, slot, context, work.random(day, used));
-            work.setDay(current.with(next).withRerollsUsed(used));
+            DailyAssignment next = replacement(work).orElseThrow();
+            work.setDay(current.with(next).withRerollsUsed(current.rerollsUsed() + 1));
+        }
+
+        /** Seeded by the day, so check and apply draw the same assignment within one transaction. */
+        private Optional<DailyAssignment> replacement(PlayerWork work) {
+            DailyDay current = work.day().orElseThrow();
+            return work.rules().dailies().tryReroll(current, slot, context.withLevel(work.record().level()),
+                    work.random(day, current.rerollsUsed() + 1));
         }
     }
 

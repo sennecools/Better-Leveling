@@ -1,5 +1,7 @@
 package com.betterleveling.command;
 
+import com.betterleveling.core.service.ActionResult;
+import com.betterleveling.ui.ResultMessages;
 import org.junit.jupiter.api.Test;
 
 import java.util.Optional;
@@ -24,5 +26,14 @@ class BetterLevelingCommandsTest {
                 name -> Optional.empty(), name -> Optional.of(KNOWN)));
         assertEquals(Optional.empty(), BetterLevelingCommands.resolve("alex",
                 name -> Optional.empty(), name -> Optional.empty()));
+    }
+
+    @Test
+    void explainsWhyPaidDailiesCannotBeReset() {
+        assertEquals("Cannot reset the dailies of Alex: a reward was already paid today."
+                        + " New challenges come at the next daily reset.",
+                BetterLevelingCommands.resetDailiesFailure(ActionResult.ALREADY_DONE, "Alex"));
+        assertEquals(ResultMessages.describe(ActionResult.BUSY),
+                BetterLevelingCommands.resetDailiesFailure(ActionResult.BUSY, "Alex"));
     }
 }

@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.2.0
+
+- Daily challenges come in three tiers with their own rewards. By default medium pays 50 XP and 7,500 minor units, hard
+  90 XP and 15,000, and expert 160 XP and 30,000. The menus show the tier.
+- The daily bonus pays 100 XP and 15,000 minor units by default.
+- The default daily caps are 300 XP for challenges, 100 XP for the bonus and 650 XP for the global cap. Challenges and
+  the bonus still do not count towards the global cap.
+- Challenges can be limited to a level range. If too few fit a player's level, that player gets fewer that day.
+- Challenge targets can be a list of item, block or entity IDs and `#tags`. Unknown entries are skipped with a warning.
+- Rerolling a challenge keeps its tier and never gives one you already have. If nothing else fits, the reroll is not
+  charged or counted.
+- `/leveladmin resetdailies` is refused once any of the player's challenges today, including the bonus, has paid out.
+- The default challenges are a larger set with bigger goals, and some only appear within a level range.
+- More titles, badges, gradients, trails, messages and level-up effects, and cosmetic rewards at more levels.
+- Existing configs keep their rewards, challenges and cosmetics. The README explains how to switch to the new defaults.
+
 ## 1.1.0
 
 - Every player gets one free daily reroll; the default paid reroll price is lowered to 5,000 minor units.

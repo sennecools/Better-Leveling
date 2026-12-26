@@ -131,9 +131,9 @@ final class TodayMenu extends ReadOnlyMenu {
         ChallengeTracker tracker = context.challengeTracker();
         boolean tracked = tracker.tracked(viewer.getUUID()).equals(OptionalInt.of(assignment.slot()));
         List<Component> lore = new ArrayList<>();
-        lore.add(Icons.text(assignment.progress() + " / " + assignment.required(), Icons.WHITE));
+        lore.add(Icons.text(ChallengeLore.progress(assignment), Icons.WHITE));
         lore.add(Icons.text(UiText.progressBar(assignment.progress(), assignment.required()), Icons.GREEN));
-        lore.add(Icons.text("Reward: " + assignment.xpReward() + " XP", Icons.AQUA));
+        lore.add(Icons.text(ChallengeLore.xpReward(assignment), Icons.AQUA));
         if (context.integrations().simpleEconomy() && assignment.coinReward() > 0) {
             lore.add(Icons.text("Reward: " + context.coins().format(assignment.coinReward()), Icons.GOLD));
         }
@@ -151,6 +151,8 @@ final class TodayMenu extends ReadOnlyMenu {
         if (canOpen) {
             lore.add(Icons.text("Click to open daily challenges", Icons.YELLOW));
         }
+        ChallengeLore.tier(context.rules().config().daily(), assignment)
+                .ifPresent(tier -> lore.add(Icons.text(tier, Icons.GRAY)));
         ItemStack icon = Icons.of(assignment.completed() ? Items.LIME_DYE
                         : closed ? Items.GRAY_DYE : DailiesMenu.item(assignment.type()),
                 Icons.text((assignment.bonus() ? "Bonus: " : "") + assignment.description(),

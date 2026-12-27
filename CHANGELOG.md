@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.3.0
+
+- With Better-UI 3.6.0 or newer you can choose which messages you get, under **Notifications** in its options. There is
+  a switch for the level-up title, level-up sound and fireworks, XP and coins above the hotbar, unlocked cosmetics, the
+  join, leave and death messages of players, completed challenges and the challenge bar. Everything is on until you
+  turn it off.
+- The matching switches in `/wardrobe` show and change the same choices. What you had turned off there stays off.
+- With that Better-UI version, turning off level-up effects hides all level-up fireworks for you. Other players still
+  see yours, unless you had already turned the effects off before this update.
+- Cosmetics that you buy or get from staff are always confirmed in chat.
+
+## 1.2.1
+
+- Menu items can no longer be moved by other mods.
+
 ## 1.2.0
 
 - Daily challenges come in three tiers with their own rewards. By default medium pays 50 XP and 7,500 minor units, hard

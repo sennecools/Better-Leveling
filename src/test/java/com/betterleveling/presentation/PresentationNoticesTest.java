@@ -1,0 +1,347 @@
+package com.betterleveling.presentation;
+
+//? if neoforge && <1.21.2 {
+import com.betterleveling.api.PlayerProgressionView;
+import com.betterleveling.core.config.BetterLevelingConfig;
+import com.betterleveling.core.cosmetic.CosmeticCategory;
+import com.betterleveling.core.cosmetic.CosmeticSource;
+import com.betterleveling.core.cosmetic.CosmeticToggle;
+import com.betterleveling.core.cosmetic.Loadout;
+import com.betterleveling.core.daily.ChallengeType;
+import com.betterleveling.core.daily.DailyAssignment;
+import com.betterleveling.core.daily.DailyDay;
+import com.betterleveling.core.feedback.Feedback;
+import com.betterleveling.core.service.RuleSet;
+import com.betterleveling.cosmetics.ConfiguredCosmeticCatalog;
+import com.betterleveling.daily.ConfiguredDailyPlanner;
+import com.betterleveling.progression.ConfiguredProgressionRules;
+import com.mojang.authlib.GameProfile;
+import io.netty.channel.embedded.EmbeddedChannel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTestServer;
+import net.minecraft.gametest.framework.TestFunction;
+import net.minecraft.network.Connection;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.game.ClientboundBossEventPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
+import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.server.packs.repository.ServerPacksSource;
+import net.minecraft.world.BossEvent;
+import net.minecraft.world.entity.projectile.FireworkRocketEntity;
+import net.minecraft.world.level.storage.LevelStorageSource;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.server.ServerLifecycleHooks;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Consumer;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+// Publishes feedback for real server players and looks at what each of them gets.
+class PresentationNoticesTest {
+
+    private static final String SELECTED_SOUND = "sound entity.firework_rocket.twinkle";
+    private static final Loadout MYTHIC =
+            Loadout.EMPTY.withEquipped(CosmeticCategory.LEVEL_UP_EFFECT, Optional.of("effect_mythic"));
+    private static final Set<UUID> SAW_FIREWORK = new HashSet<>();
+    private static final Consumer<EntityJoinLevelEvent> ROCKETS = PresentationNoticesTest::rocketLaunched;
+
+    // Stands in for com.senne.betterui.Notices.
+    public static final class Choices {
+        private static final Map<String, Boolean> CHOSEN = new HashMap<>();
+
+        public static boolean wants(ServerPlayer player, String kind, boolean fallback) {
+            return CHOSEN.getOrDefault(player.getUUID() + " " + kind, fallback);
+        }
+
+        public static void set(ServerPlayer player, String kind, boolean on) {
+            CHOSEN.put(player.getUUID() + " " + kind, on);
+        }
+    }
+
+    private record Client(ServerPlayer player, EmbeddedChannel channel) {
+        private UUID id() {
+            return player.getUUID();
+        }
+    }
+
+    @TempDir
+    static Path serverDir;
+    private static GameTestServer server;
+    private static RuleSet rules;
+
+    private Client alex;
+    private Client sam;
+    private Presentation presentation;
+
+    @BeforeAll
+    static void startServer() throws Exception {
+        BetterLevelingConfig config = BetterLevelingConfig.defaults();
+        rules = new RuleSet(config, new ConfiguredProgressionRules(config),
+                new ConfiguredCosmeticCatalog(config.cosmetics()), new ConfiguredDailyPlanner(config));
+        var access = LevelStorageSource.createDefault(serverDir.resolve("saves")).createAccess("world");
+        // The server refuses to start without a test function; this one never runs because the server never ticks.
+        TestFunction unused = new TestFunction("batch", "unused", "minecraft:unused", 1, 0L, true, helper -> { });
+        server = GameTestServer.create(Thread.currentThread(), access, ServerPacksSource.createPackRepository(access),
+                List.of(unused), BlockPos.ZERO);
+        server.initServer();
+        NeoForge.EVENT_BUS.addListener(EntityJoinLevelEvent.class, ROCKETS);
+    }
+
+    @AfterAll
+    static void stopServer() {
+        NeoForge.EVENT_BUS.unregister(ROCKETS);
+        if (server != null) {
+            ServerLifecycleHooks.handleServerStopping(server);
+            server.stopServer();
+            ServerLifecycleHooks.handleServerStopped(server);
+        }
+        server = null;
+    }
+
+    // The entity tracker asks the same question, but only for chunks that were already sent.
+    private static void rocketLaunched(EntityJoinLevelEvent event) {
+        if (event.getEntity() instanceof FireworkRocketEntity rocket) {
+            server.getPlayerList().getPlayers().stream()
+                    .filter(rocket::broadcastToPlayer)
+                    .forEach(viewer -> SAW_FIREWORK.add(viewer.getUUID()));
+            event.setCanceled(true);
+        }
+    }
+
+    @BeforeEach
+    void setUp() {
+        Choices.CHOSEN.clear();
+        SAW_FIREWORK.clear();
+        alex = join("Alex");
+        sam = join("Sam");
+        use(Choices.class.getName());
+    }
+
+    @AfterEach
+    void removePlayers() {
+        presentation.close();
+        server.getPlayerList().remove(alex.player());
+        server.getPlayerList().remove(sam.player());
+    }
+
+    private static Client join(String name) {
+        CommonListenerCookie cookie =
+                CommonListenerCookie.createInitial(new GameProfile(UUID.randomUUID(), name), false);
+        ServerPlayer player =
+                new ServerPlayer(server, server.overworld(), cookie.gameProfile(), cookie.clientInformation());
+        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        EmbeddedChannel channel = new EmbeddedChannel(connection);
+        server.getPlayerList().placeNewPlayer(connection, player, cookie);
+        return new Client(player, channel);
+    }
+
+    private void use(String noticesClass) {
+        presentation = new Presentation(server, () -> rules, new NoticePreferences(noticesClass));
+        state(alex, MYTHIC);
+        state(sam, Loadout.EMPTY);
+        received(alex);
+        received(sam);
+    }
+
+    private void withoutBetterUi() {
+        presentation.close();
+        use("com.senne.betterui.Missing");
+    }
+
+    private void state(Client client, Loadout loadout) {
+        PlayerProgressionView view = new PlayerProgressionView(client.id(), 5, 0, 100, 0, "*", Optional.empty(),
+                Optional.empty(), List.of(), "[5]");
+        presentation.publish(new Feedback.PlayerStateChanged(client.id(), view, loadout));
+    }
+
+    private List<String> levelUp(Client client, Loadout loadout) {
+        SAW_FIREWORK.clear();
+        presentation.publish(new Feedback.LevelUp(client.id(), 4, 5, List.of()));
+        state(client, loadout);
+        return received(client);
+    }
+
+    private List<String> gain(Client client) {
+        presentation.showGains(new ActionBarAggregator.Summary(client.id(), 25, 0, List.of()));
+        return received(client);
+    }
+
+    private List<String> unlock(Client client, CosmeticSource source) {
+        presentation.publish(new Feedback.CosmeticUnlocked(client.id(), "join_herald", source));
+        return received(client);
+    }
+
+    private static DailyAssignment challenge(int progress) {
+        return new DailyAssignment(0, "mine_any", ChallengeType.MINE_BLOCK, "*", "Mine blocks", 10, progress, false,
+                1, 0, false);
+    }
+
+    private List<String> completeChallenge(Client client) {
+        presentation.publish(new Feedback.ChallengeCompleted(client.id(), challenge(10)));
+        return received(client);
+    }
+
+    private List<String> trackChallenge(Client client) {
+        presentation.publish(new Feedback.DailyUpdated(client.id(),
+                new DailyDay(client.id(), LocalDate.of(2026, 12, 15), 0, false, List.of(challenge(3)))));
+        presentation.track(client.id(), 0);
+        return received(client);
+    }
+
+    private List<String> refresh(Client client) {
+        presentation.serverTick();
+        return received(client);
+    }
+
+    private static List<String> received(Client client) {
+        List<String> notices = new ArrayList<>();
+        for (Object message = client.channel().readOutbound(); message != null;
+                message = client.channel().readOutbound()) {
+            switch (message) {
+                case ClientboundSystemChatPacket line -> notices.add(line.content().getString());
+                case ClientboundSetTitleTextPacket title -> notices.add("title");
+                case ClientboundSoundPacket sound ->
+                        notices.add("sound " + sound.getSound().value().getLocation().getPath());
+                case ClientboundBossEventPacket bar -> bar.dispatch(new ClientboundBossEventPacket.Handler() {
+                    @Override
+                    public void add(UUID id, Component name, float progress, BossEvent.BossBarColor color,
+                                    BossEvent.BossBarOverlay overlay, boolean darken, boolean music, boolean fog) {
+                        notices.add("bar on");
+                    }
+
+                    @Override
+                    public void remove(UUID id) {
+                        notices.add("bar off");
+                    }
+                });
+                default -> {
+                }
+            }
+        }
+        return notices;
+    }
+
+    @Test
+    void withoutAChoiceEverythingArrives() {
+        assertEquals(List.of("title", SELECTED_SOUND), levelUp(alex, MYTHIC));
+        assertEquals(Set.of(alex.id(), sam.id()), SAW_FIREWORK);
+        assertEquals(List.of("+25 XP"), gain(alex));
+        assertEquals(List.of("Cosmetic unlocked: Herald"), unlock(alex, CosmeticSource.MILESTONE));
+        assertEquals(List.of("Daily challenge complete: Mine blocks (+1 XP)"), completeChallenge(alex));
+        assertEquals(List.of("bar on"), trackChallenge(alex));
+    }
+
+    @Test
+    void withoutThePopupTheSelectedEffectStays() {
+        Choices.set(alex.player(), NoticePreferences.POPUP, false);
+
+        assertEquals(List.of(SELECTED_SOUND), levelUp(alex, MYTHIC));
+        assertEquals(Set.of(alex.id(), sam.id()), SAW_FIREWORK);
+    }
+
+    @Test
+    void effectsAreHiddenOnlyFromWhoeverSwitchedThemOff() {
+        Choices.set(alex.player(), NoticePreferences.EFFECTS, false);
+        assertEquals(List.of("title"), levelUp(alex, MYTHIC));
+        assertEquals(Set.of(sam.id()), SAW_FIREWORK);
+
+        Choices.set(alex.player(), NoticePreferences.EFFECTS, true);
+        Choices.set(sam.player(), NoticePreferences.EFFECTS, false);
+        assertEquals(List.of("title", SELECTED_SOUND), levelUp(alex, MYTHIC));
+        assertEquals(Set.of(alex.id()), SAW_FIREWORK);
+    }
+
+    @Test
+    void aSwitchSavedBeforeBetterUiHidesTheLevelUpUntilThePlayerChooses() {
+        Loadout off = MYTHIC.withToggle(CosmeticToggle.LEVEL_UP_EFFECTS, false);
+        assertEquals(List.of(), levelUp(alex, off));
+        assertEquals(Set.of(), SAW_FIREWORK);
+
+        Choices.set(alex.player(), NoticePreferences.EFFECTS, true);
+        assertEquals(List.of(SELECTED_SOUND), levelUp(alex, off));
+        assertEquals(Set.of(alex.id(), sam.id()), SAW_FIREWORK);
+    }
+
+    @Test
+    void withoutBetterUiTheSavedSwitchesWorkAsBefore() {
+        withoutBetterUi();
+        state(sam, Loadout.EMPTY.withToggle(CosmeticToggle.LEVEL_UP_EFFECTS, false));
+        assertEquals(List.of("title", SELECTED_SOUND), levelUp(alex, MYTHIC));
+        assertEquals(Set.of(alex.id(), sam.id()), SAW_FIREWORK);
+
+        Loadout off = MYTHIC.withToggle(CosmeticToggle.LEVEL_UP_EFFECTS, false)
+                .withToggle(CosmeticToggle.XP_ACTIONBAR, false)
+                .withToggle(CosmeticToggle.CHALLENGE_BOSSBAR, false);
+        assertEquals(List.of(), levelUp(alex, off));
+        assertEquals(Set.of(), SAW_FIREWORK);
+        assertEquals(List.of(), gain(alex));
+        assertEquals(List.of(), trackChallenge(alex));
+    }
+
+    @Test
+    void gainsAndCompletedChallengesFollowTheirSwitches() {
+        Choices.set(alex.player(), NoticePreferences.GAINS, false);
+        assertEquals(List.of(), gain(alex));
+        assertEquals(List.of("+25 XP"), gain(sam));
+
+        Choices.set(alex.player(), NoticePreferences.CHALLENGE_DONE, false);
+        assertEquals(List.of(), completeChallenge(alex));
+    }
+
+    @Test
+    void onlyMilestoneUnlocksCanBeSwitchedOff() {
+        Choices.set(alex.player(), NoticePreferences.UNLOCKS, false);
+
+        assertEquals(List.of(), unlock(alex, CosmeticSource.MILESTONE));
+        assertEquals(List.of("Cosmetic unlocked: Herald"), unlock(alex, CosmeticSource.PURCHASE));
+        assertEquals(List.of("Cosmetic unlocked: Herald"), unlock(alex, CosmeticSource.ADMIN));
+    }
+
+    @Test
+    void playerMessagesAreHiddenOnlyFromWhoeverSwitchedThemOff() {
+        Choices.set(alex.player(), NoticePreferences.PLAYER_MESSAGES, false);
+        presentation.playerLoggedIn(sam.player());
+        state(sam, Loadout.EMPTY.withEquipped(CosmeticCategory.JOIN_MESSAGE, Optional.of("join_herald")));
+
+        assertEquals(List.of(), received(alex));
+        assertEquals(List.of("Sam has arrived!"), received(sam));
+    }
+
+    @Test
+    void theBarOfATrackedChallengeFollowsItsSwitch() {
+        Choices.set(alex.player(), NoticePreferences.CHALLENGE_BAR, false);
+        assertEquals(List.of(), trackChallenge(alex));
+        assertEquals(List.of(), refresh(alex));
+        assertEquals(OptionalInt.of(0), presentation.tracked(alex.id()));
+
+        Choices.set(alex.player(), NoticePreferences.CHALLENGE_BAR, true);
+        assertEquals(List.of("bar on"), refresh(alex));
+        assertEquals(List.of(), refresh(alex));
+
+        Choices.set(alex.player(), NoticePreferences.CHALLENGE_BAR, false);
+        assertEquals(List.of("bar off"), refresh(alex));
+    }
+}
+//?}

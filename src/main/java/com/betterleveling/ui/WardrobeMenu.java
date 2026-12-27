@@ -7,8 +7,10 @@ import com.betterleveling.core.cosmetic.CosmeticCategory;
 import com.betterleveling.core.cosmetic.CosmeticDefinition;
 import com.betterleveling.core.cosmetic.CosmeticToggle;
 import com.betterleveling.core.cosmetic.OwnedCosmetic;
+import com.betterleveling.core.service.ActionResult;
 import com.betterleveling.core.service.PlayerSnapshot;
 import com.betterleveling.core.service.RuleSet;
+import com.betterleveling.presentation.NoticePreferences;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerPlayer;
@@ -22,6 +24,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
 final class WardrobeMenu extends ReadOnlyMenu {
@@ -162,15 +165,25 @@ final class WardrobeMenu extends ReadOnlyMenu {
         CosmeticToggle[] toggles = CosmeticToggle.values();
         for (int i = 0; i < toggles.length; i++) {
             CosmeticToggle toggle = toggles[i];
-            boolean enabled = snapshot.loadout().enabled(toggle);
+            boolean enabled = NoticePreferences.BETTER_UI.enabled(viewer, snapshot.loadout(), toggle);
             String label = label(toggle);
             ItemStack icon = Icons.of(enabled ? Items.LIME_DYE : Items.GRAY_DYE,
                     Icons.text(label + (enabled ? ": on" : ": off"), enabled ? Icons.GREEN : Icons.RED),
                     List.of(Icons.text("Click to turn " + (enabled ? "off" : "on"), Icons.GRAY)));
-            button(FIRST_TOGGLE + i, icon, () -> submit(
-                    context.leveling().setToggle(viewer.getUUID(), toggle, !enabled),
+            button(FIRST_TOGGLE + i, icon, () -> submit(choose(toggle, !enabled),
                     label + (enabled ? " disabled" : " enabled")));
         }
+    }
+
+    private CompletableFuture<ActionResult> choose(CosmeticToggle toggle, boolean on) {
+        if (!NoticePreferences.BETTER_UI.keeps(toggle)) {
+            return context.leveling().setToggle(viewer.getUUID(), toggle, on);
+        }
+        // Runs right here; the future only hands a failure to the menu.
+        return CompletableFuture.supplyAsync(() -> {
+            NoticePreferences.BETTER_UI.set(viewer, toggle, on);
+            return ActionResult.SUCCESS;
+        }, Runnable::run);
     }
 
     private void show(CosmeticCategory next, int nextPage) {

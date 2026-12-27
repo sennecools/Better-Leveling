@@ -9,6 +9,7 @@ import com.betterleveling.core.daily.DailyAssignment;
 import com.betterleveling.core.daily.DailyDay;
 import com.betterleveling.core.feedback.ChallengeTracker;
 import com.betterleveling.core.service.PlayerSnapshot;
+import com.betterleveling.presentation.NoticePreferences;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
@@ -53,7 +54,8 @@ final class DailiesMenu extends ReadOnlyMenu {
         paused.ifPresent(notice -> header.add(Icons.text(notice, Icons.RED)));
         put(4, Icons.of(Items.CLOCK, Icons.text("Daily Challenges", Icons.YELLOW), header));
 
-        boolean bossBar = snapshot.loadout().enabled(CosmeticToggle.CHALLENGE_BOSSBAR);
+        boolean bossBar = NoticePreferences.BETTER_UI.enabled(viewer, snapshot.loadout(),
+                CosmeticToggle.CHALLENGE_BOSSBAR);
         row(1, day, day.assignments().stream().filter(a -> !a.bonus()).toList(), bossBar, paused, config);
         row(3, day, day.assignments().stream().filter(DailyAssignment::bonus).toList(), bossBar, paused, config);
     }

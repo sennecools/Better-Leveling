@@ -7,7 +7,7 @@ import com.betterleveling.bridge.TextGradients;
 import com.betterleveling.core.config.PresentationConfig;
 import com.betterleveling.core.cosmetic.CosmeticCategory;
 import com.betterleveling.core.cosmetic.CosmeticDefinition;
-import com.betterleveling.core.cosmetic.CosmeticToggle;
+import com.betterleveling.core.cosmetic.CosmeticSource;
 import com.betterleveling.core.cosmetic.Loadout;
 import com.betterleveling.core.daily.DailyAssignment;
 import com.betterleveling.core.feedback.ChallengeTracker;
@@ -43,7 +43,6 @@ import java.util.function.Consumer;
 *///?}
 
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -68,6 +67,7 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
 
     private final MinecraftServer server;
     private final Supplier<RuleSet> rules;
+    private final NoticePreferences notices;
     private final Map<UUID, Session> sessions = new HashMap<>();
     private final Map<UUID, ServerBossEvent> bars = new HashMap<>();
     private final ActionBarAggregator actionBar = new ActionBarAggregator();
@@ -76,8 +76,13 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
     private boolean closed;
 
     public Presentation(MinecraftServer server, Supplier<RuleSet> rules) {
+        this(server, rules, NoticePreferences.BETTER_UI);
+    }
+
+    Presentation(MinecraftServer server, Supplier<RuleSet> rules, NoticePreferences notices) {
         this.server = Objects.requireNonNull(server, "server");
         this.rules = Objects.requireNonNull(rules, "rules");
+        this.notices = Objects.requireNonNull(notices, "notices");
         this.trails = new TrailEmitter(server, this::loadout);
     }
 
@@ -295,15 +300,22 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
     }
 
     private void levelUp(ServerPlayer player, Session session, int level) {
-        if (!session.loadout.enabled(CosmeticToggle.LEVEL_UP_EFFECTS)) {
-            return;
-        }
         RuleSet current = rules.get();
-        int starColor = current.progression().starTier(current.progression().star(level)).rgb();
-        LevelUpEffects.play(server, player,
-                TextGradients.colored(current.progression().formattedStar(level), starColor),
-                NameDecor.equipped(session.loadout, current.cosmetics(), CosmeticCategory.LEVEL_UP_EFFECT),
-                current.config().presentation());
+        PresentationConfig config = current.config().presentation();
+        if (config.levelUpTitle() && wants(player, NoticePreferences.POPUP)) {
+            int starColor = current.progression().starTier(current.progression().star(level)).rgb();
+            LevelUpEffects.title(player,
+                    TextGradients.colored(current.progression().formattedStar(level), starColor));
+        }
+        Optional<CosmeticDefinition> effect =
+                NameDecor.equipped(session.loadout, current.cosmetics(), CosmeticCategory.LEVEL_UP_EFFECT);
+        if (config.levelUpSound() && wants(player, NoticePreferences.EFFECTS)) {
+            LevelUpEffects.sound(player, effect);
+        }
+        if (config.levelUpFireworks() && notices.sharesFirework(player, session.loadout)) {
+            LevelUpEffects.firework(server, player, effect,
+                    viewer -> notices.seesFireworks(viewer, loadout(viewer.getUUID())));
+        }
     }
 
     private Component decorate(ServerPlayer player, Session session, Component existing) {
@@ -346,13 +358,16 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
         server.sendSystemMessage(line);
         for (ServerPlayer viewer : server.getPlayerList().getPlayers()) {
             boolean leaving = viewer == subject && category == CosmeticCategory.LEAVE_MESSAGE;
-            if (!leaving && Visibility.canSee(viewer, subject)) {
+            if (!leaving && wants(viewer, NoticePreferences.PLAYER_MESSAGES) && Visibility.canSee(viewer, subject)) {
                 viewer.sendSystemMessage(line);
             }
         }
     }
 
     private void challengeCompleted(ServerPlayer player, DailyAssignment assignment) {
+        if (!wants(player, NoticePreferences.CHALLENGE_DONE)) {
+            return;
+        }
         MutableComponent line = Component.empty()
                 .append(TextGradients.colored(assignment.bonus()
                         ? "Bonus challenge complete: " : "Daily challenge complete: ", 0x55FF55))
@@ -364,6 +379,10 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
     }
 
     private void cosmeticUnlocked(ServerPlayer player, Feedback.CosmeticUnlocked unlocked) {
+        // A purchase or a gift from staff is always confirmed.
+        if (unlocked.source() == CosmeticSource.MILESTONE && !wants(player, NoticePreferences.UNLOCKS)) {
+            return;
+        }
         String name = rules.get().cosmetics().find(unlocked.cosmeticId())
                 .map(CosmeticDefinition::displayName)
                 .orElse(unlocked.cosmeticId());
@@ -372,9 +391,9 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
                 .append(TextGradients.colored(name, 0x55FFFF)));
     }
 
-    private void showGains(ActionBarAggregator.Summary summary) {
+    void showGains(ActionBarAggregator.Summary summary) {
         ServerPlayer player = server.getPlayerList().getPlayer(summary.player());
-        if (player == null || !loadout(summary.player()).enabled(CosmeticToggle.XP_ACTIONBAR)) {
+        if (player == null || !wants(player, NoticePreferences.GAINS)) {
             return;
         }
         MutableComponent line = Component.empty();
@@ -395,7 +414,7 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
         UUID id = player.getUUID();
         PresentationConfig config = rules.get().config().presentation();
         Optional<DailyAssignment> shown = challenges.shown(id);
-        if (shown.isEmpty() || !config.challengeBossBar() || !loadout(id).enabled(CosmeticToggle.CHALLENGE_BOSSBAR)) {
+        if (shown.isEmpty() || !config.challengeBossBar() || !wants(player, NoticePreferences.CHALLENGE_BAR)) {
             removeBar(id);
             return;
         }
@@ -411,14 +430,9 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
         bar.addPlayer(player);
     }
 
-    // Game mode changes fire no daily update, so the paused notice is re-checked here.
+    // Game mode changes and notice switches fire no daily update, so every tracked challenge is re-checked here.
     private void refreshBars() {
-        for (UUID id : List.copyOf(bars.keySet())) {
-            ServerPlayer player = server.getPlayerList().getPlayer(id);
-            if (player != null) {
-                syncBar(player);
-            }
-        }
+        server.getPlayerList().getPlayers().forEach(this::syncBar);
     }
 
     private void removeBar(UUID player) {
@@ -454,6 +468,10 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
 
     private Session session(UUID player) {
         return sessions.computeIfAbsent(player, ignored -> new Session());
+    }
+
+    private boolean wants(ServerPlayer player, String kind) {
+        return notices.wants(player, loadout(player.getUUID()), kind);
     }
 
     private Loadout loadout(UUID player) {

@@ -1,7 +1,6 @@
 package com.betterleveling.presentation;
 
 import com.betterleveling.bridge.TextGradients;
-import com.betterleveling.core.config.PresentationConfig;
 import com.betterleveling.core.cosmetic.CosmeticDefinition;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntList;
@@ -30,6 +29,7 @@ import net.minecraft.world.item.component.Fireworks;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 final class LevelUpEffects {
 
@@ -40,23 +40,14 @@ final class LevelUpEffects {
     private LevelUpEffects() {
     }
 
-    static void play(MinecraftServer server, ServerPlayer player, Component subtitle,
-                     Optional<CosmeticDefinition> effect, PresentationConfig config) {
-        if (config.levelUpTitle()) {
-            player.connection.send(new ClientboundSetTitlesAnimationPacket(10, 50, 20));
-            player.connection.send(new ClientboundSetSubtitleTextPacket(subtitle));
-            player.connection.send(new ClientboundSetTitleTextPacket(TITLE));
-        }
-        if (config.levelUpSound()) {
-            playSound(player, effect.map(CosmeticDefinition::resourceId).orElse(DEFAULT_SOUND));
-        }
-        List<Integer> colors = effect.map(CosmeticDefinition::colors).orElse(List.of());
-        if (config.levelUpFireworks() && !colors.isEmpty() && !Visibility.concealed(server, player)) {
-            burst(player, colors);
-        }
+    static void title(ServerPlayer player, Component subtitle) {
+        player.connection.send(new ClientboundSetTitlesAnimationPacket(10, 50, 20));
+        player.connection.send(new ClientboundSetSubtitleTextPacket(subtitle));
+        player.connection.send(new ClientboundSetTitleTextPacket(TITLE));
     }
 
-    private static void playSound(ServerPlayer player, String resourceId) {
+    static void sound(ServerPlayer player, Optional<CosmeticDefinition> effect) {
+        String resourceId = effect.map(CosmeticDefinition::resourceId).orElse(DEFAULT_SOUND);
         //? if >=1.21.11 {
         /*Identifier id = Identifier.parse(resourceId);
         *///?} else {
@@ -69,14 +60,27 @@ final class LevelUpEffects {
                 player.getRandom().nextLong()));
     }
 
+    static void firework(MinecraftServer server, ServerPlayer player, Optional<CosmeticDefinition> effect,
+                         Predicate<ServerPlayer> watching) {
+        List<Integer> colors = effect.map(CosmeticDefinition::colors).orElse(List.of());
+        if (!colors.isEmpty() && !Visibility.concealed(server, player)) {
+            burst(player, colors, watching);
+        }
+    }
+
     // Exploded by entity event and discarded at once, so it never deals firework damage.
-    private static void burst(ServerPlayer player, List<Integer> colors) {
+    private static void burst(ServerPlayer player, List<Integer> colors, Predicate<ServerPlayer> watching) {
         ItemStack stack = new ItemStack(Items.FIREWORK_ROCKET);
         stack.set(DataComponents.FIREWORKS, new Fireworks(1, List.of(new FireworkExplosion(
                 FireworkExplosion.Shape.SMALL_BALL, new IntArrayList(colors), IntList.of(), false, true))));
         ServerLevel level = (ServerLevel) player.level();
         FireworkRocketEntity rocket =
-                new FireworkRocketEntity(level, player.getX(), player.getY() + 2.5, player.getZ(), stack);
+                new FireworkRocketEntity(level, player.getX(), player.getY() + 2.5, player.getZ(), stack) {
+                    @Override
+                    public boolean broadcastToPlayer(ServerPlayer viewer) {
+                        return super.broadcastToPlayer(viewer) && watching.test(viewer);
+                    }
+                };
         if (level.addFreshEntity(rocket)) {
             level.broadcastEntityEvent(rocket, EXPLODE_FIREWORK_EVENT);
             rocket.discard();

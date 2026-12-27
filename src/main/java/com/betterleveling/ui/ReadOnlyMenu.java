@@ -42,6 +42,7 @@ abstract class ReadOnlyMenu extends ChestMenu {
     ReadOnlyMenu(MenuType<?> type, int rows, int containerId, Inventory inventory, ServerContext context,
                  ServerPlayer viewer, MenuAccess access, MenuScreen screen) {
         super(type, containerId, inventory, new SimpleContainer(rows * MenuLayout.ROW), rows);
+        LockedSlot.lock(this);
         this.context = context;
         this.viewer = viewer;
         this.access = access;

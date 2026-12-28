@@ -29,9 +29,9 @@ unlock rewards and cosmetics as they level up. Players use chest menus, so nobod
 
 | Daily challenges | Wardrobe |
 |:-:|:-:|
-| ![Daily challenges with a progress and reward tooltip](docs/screenshots/level-daily-challenges.png) | ![Wardrobe with an equipped title](docs/screenshots/level-wardrobe.png) |
+| ![Daily challenges with a tooltip showing progress, reward and tier](docs/screenshots/level-daily-challenges.png) | ![Wardrobe with owned, equipped and locked titles](docs/screenshots/level-wardrobe.png) |
 
-Taken on Minecraft 1.21.1 with the default config and no optional mods.
+Taken with Better Leveling 1.3.0 on Minecraft 1.21.1, using the default config and no optional mods.
 
 ## Compatibility
 

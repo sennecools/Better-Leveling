@@ -28,8 +28,10 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.SplittableRandom;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /** One player's mutations inside a single transaction; collects feedback in CONTRACTS.md 11 order. */
 final class PlayerWork {
@@ -88,7 +90,7 @@ final class PlayerWork {
         }
         PlayerWork work = new PlayerWork(tx, rules, economy, today, record, false);
         work.announceState = true;
-        work.grantLevelUnlocks();
+        work.grantLevelUnlocks(record.level());
         return work;
     }
 
@@ -200,25 +202,42 @@ final class PlayerWork {
             }
         }
         if (newLevel > oldLevel) {
-            grantLevelUnlocks();
+            grantLevelUnlocks(oldLevel);
         }
     }
 
-    private void grantLevelUnlocks() {
+    /** Milestone rewards wait for their milestone; unlocks at or below passedLevel are caught up without feedback. */
+    private void grantLevelUnlocks(int passedLevel) {
+        Set<String> rewards = rules.progression().milestonesBetween(0, rules.progression().maxLevel()).stream()
+                .flatMap(m -> m.cosmeticIds().stream())
+                .collect(Collectors.toSet());
         for (CosmeticDefinition definition : rules.cosmetics().all()) {
-            if (definition.unlockedByLevel() && definition.requiredLevel() <= record.level()) {
+            if (!definition.unlockedByLevel() || definition.requiredLevel() > record.level()
+                    || rewards.contains(definition.id())) {
+                continue;
+            }
+            if (definition.requiredLevel() > passedLevel) {
                 grantCosmetic(definition.id(), CosmeticSource.MILESTONE);
+            } else {
+                own(definition.id(), CosmeticSource.MILESTONE);
             }
         }
     }
 
     boolean grantCosmetic(String cosmeticId, CosmeticSource source) {
+        if (!own(cosmeticId, source)) {
+            return false;
+        }
+        unlocked.add(new Feedback.CosmeticUnlocked(player, cosmeticId, source));
+        return true;
+    }
+
+    private boolean own(String cosmeticId, CosmeticSource source) {
         OwnedCosmetic row = new OwnedCosmetic(cosmeticId, source, tx.now());
         if (!tx.cosmetics().grant(player, row)) {
             return false;
         }
         owned.add(row);
-        unlocked.add(new Feedback.CosmeticUnlocked(player, cosmeticId, source));
         return true;
     }
 

@@ -274,23 +274,64 @@ class GameplayServiceTest {
     }
 
     @Test
-    void levelUnlocksAlsoReachPlayersAlreadyPastTheLevel() {
+    void levelUnlocksReachPlayersPastTheLevelWithoutAnnouncement() {
         result(joined(ALL).adminSetLevel(P, 6));
-        RuleSet plates = new RuleSet(rules.config(), rules.progression(), new ConfiguredCosmeticCatalog(
-                new CosmeticsConfig(List.of(plate("plate_low", 5), plate("plate_high", 8)))), rules.dailies());
-        GameplayService service = new GameplayService(storage, Runnable::run, clock, plates,
+        GameplayService service = startWith(plate("plate_low", 5), plate("plate_high", 8));
+        feedback.clear();
+        service.accept(new GameplayEvent.PlayerJoined(P, "Alex"));
+        service.accept(new GameplayEvent.PlayerJoined(P, "Alex"));
+        assertEquals(List.of("plate_low", "title_two"), ownedIds(service));
+        assertEquals(List.of(), announced());
+
+        result(service.adminSetLevel(P, 8));
+        assertEquals(List.of("plate_high", "plate_low", "title_two"), ownedIds(service));
+        assertEquals(List.of("plate_high"), announced());
+    }
+
+    @Test
+    void loginLevelUpAnnouncesOnlyTheUnlocksOfTheNewLevel() {
+        GameplayService before = joined(ALL);
+        result(before.adminSetLevel(P, 5));
+        result(before.adminAddXp(P, 90));
+        clock.advance(Duration.ofDays(1));
+        GameplayService service = startWith(plate("plate_old", 3), plate("plate_current", 5), plate("plate_new", 6));
+        feedback.clear();
+        service.accept(new GameplayEvent.PlayerJoined(P, "Alex"));
+
+        Feedback.LevelUp up = feedback.of(Feedback.LevelUp.class).get(0);
+        assertEquals(5, up.oldLevel());
+        assertEquals(6, up.newLevel());
+        assertEquals(List.of("plate_new"), announced());
+        assertEquals(List.of("plate_current", "plate_new", "plate_old", "title_two"), ownedIds(service));
+    }
+
+    @Test
+    void aMilestoneRewardIsNotUnlockedByItsRequiredLevel() {
+        GameplayService service = startWith(plate("title_two", 1), plate("plate_start", 1));
+        service.accept(new GameplayEvent.PlayerJoined(P, "Alex"));
+        assertEquals(List.of("plate_start"), ownedIds(service));
+
+        result(service.adminSetLevel(P, 2));
+        assertEquals(List.of("plate_start", "title_two"), ownedIds(service));
+        assertEquals(List.of("title_two"), announced());
+    }
+
+    private GameplayService startWith(CosmeticDefinition... catalog) {
+        RuleSet custom = new RuleSet(rules.config(), rules.progression(),
+                new ConfiguredCosmeticCatalog(new CosmeticsConfig(List.of(catalog))), rules.dailies());
+        GameplayService service = new GameplayService(storage, Runnable::run, clock, custom,
                 new ServicePorts(coins, feedback, chunks, p -> List.copyOf(frontier), ALL));
         service.start();
-        feedback.clear();
-        service.accept(new GameplayEvent.PlayerJoined(P, "Alex"));
-        service.accept(new GameplayEvent.PlayerJoined(P, "Alex"));
-        assertEquals(List.of("plate_low"), feedback.of(Feedback.CosmeticUnlocked.class).stream()
-                .map(Feedback.CosmeticUnlocked::cosmeticId).toList());
+        return service;
+    }
 
-        feedback.clear();
-        result(service.adminSetLevel(P, 8));
-        assertEquals(List.of("plate_high"), feedback.of(Feedback.CosmeticUnlocked.class).stream()
-                .map(Feedback.CosmeticUnlocked::cosmeticId).toList());
+    private List<String> announced() {
+        return feedback.of(Feedback.CosmeticUnlocked.class).stream()
+                .map(Feedback.CosmeticUnlocked::cosmeticId).toList();
+    }
+
+    private List<String> ownedIds(GameplayService service) {
+        return snap(service).owned().stream().map(OwnedCosmetic::cosmeticId).sorted().toList();
     }
 
     private static CosmeticDefinition plate(String id, int level) {

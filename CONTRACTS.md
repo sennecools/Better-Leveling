@@ -332,8 +332,11 @@ public final class ConfiguredCosmeticCatalog implements core.cosmetic.CosmeticCa
 Ownership is always a `cosmetics_owned` row: `MILESTONE` (granted by reaching a milestone listing it), `PURCHASE`
 (price > 0, level ≥ `requiredLevel`) or `ADMIN`. `price == 0` means not for sale. `purchaseEligibility` checks in
 order UNKNOWN, ALREADY_OWNED, NOT_FOR_SALE, LEVEL_TOO_LOW, OK; `canEquip` = exists ∧ category matches ∧ owned.
-A CHAT_COLOR or NAME_PLATE entry with `price == 0` is unlocked by level: it gets a `MILESTONE` row at join and on
-level-up once level ≥ `requiredLevel`, also for players who passed that level before the entry existed.
+A CHAT_COLOR or NAME_PLATE entry with `price == 0` is unlocked by level, unless the `cosmeticIds` of any milestone names
+it (then only that milestone grants it). It gets a `MILESTONE` row at join and on level-up once level ≥ `requiredLevel`,
+also for players who passed that level before the entry existed. That catch-up (at join, or `requiredLevel` ≤ the old
+level) is silent, without `CosmeticUnlocked`. A milestone already passed is not granted again; an operator uses
+`/leveladmin grantcosmetic`.
 
 Default catalog (`CosmeticsConfig.defaults()`): every entry is for sale, a default milestone reward or unlocked by level,
 never two of these.

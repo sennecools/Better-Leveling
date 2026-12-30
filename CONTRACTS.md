@@ -505,7 +505,11 @@ public final class Presentation implements core.feedback.FeedbackSink, core.feed
   mods' rank formatting). On `PlayerStateChanged`: `refreshDisplayName()` and `refreshTabListName()`. Respect
   `presentation.nameTags/tabListNames`.
 - Join/leave/death: an extra broadcast line rendered from the equipped template (vanilla lines are not suppressed).
-- Level up: title + subtitle, sound and fireworks from the equipped LEVEL_UP_EFFECT (none equipped → vanilla
+- Level up: several level-ups in one commit become one with the last level. With `levelUpTitle` and the popup switch on,
+  Better-UI gets `Notices.show` (popup kind, `{"level":N,"unlocks":[{"label","name","colors"}]}`, at most 8, titles then
+  badges first, empty when unlock messages are off); if that returns false the server types a vanilla title "Level N"
+  with the first unlock as subtitle. The player also gets the chat line "<name> reached Level N".
+- Level-up sound and fireworks come from the equipped LEVEL_UP_EFFECT (none equipped → vanilla
   `entity.player.levelup` sound, no fireworks), only when the toggle `LEVEL_UP_EFFECTS` is on and config allows.
 - Trails: every `trailIntervalTicks` (5–10) process at most `trailMaxPlayersPerTick` players round-robin; skip when
   not moved since the last puff, invisible, spectator or vanished; send particles only to viewers within

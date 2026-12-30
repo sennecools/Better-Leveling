@@ -9,7 +9,11 @@
 - Both are also unlocked for players who already passed the level. They get them the next time they join.
 - If your config file has its own `cosmetics.catalog`, add the new entries to offer them. See
   [Updating from 1.3.0 or older](README.md#updating-from-130-or-older).
-- Do not go back to 1.3.0 once players have equipped one of these: it cannot load their data.
+- With Better-UI 4.2.0 or newer a level-up is an animation above the crosshair that shows the new level and what you
+  unlocked. Without it, the vanilla title types out "Level N" with the unlock below it.
+- A level-up now also sends you the chat line "Name reached Level N". It follows the level-up title switch.
+- Back up your config file and database before you update. Going back to 1.3.0 needs
+  [a few steps](README.md#going-back-to-130), or Better Leveling does not start at all.
 
 ## 1.3.0
 

@@ -56,7 +56,8 @@ On Fabric, names in chat and the tab list are not decorated, and detection of pl
   leave and death messages.
 - **Level rewards:** cosmetics, coins, extra claim chunks and extra homes.
 - **Level-ups:** a typed title, a chat line, a sound and fireworks. With Better-UI 4.2.0 or newer on NeoForge, an
-  animation above the crosshair replaces the title.
+  animation above the crosshair replaces the title. It uses the colours of the equipped level-up effect and, on
+  milestone levels, shows what you earned; levels divisible by 25 get the bigger version.
 - **Configurable:** XP values, the level curve, challenges, rewards and the cosmetic catalog are all in the config.
 
 ## Quickstart

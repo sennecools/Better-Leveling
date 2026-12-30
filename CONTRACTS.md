@@ -509,9 +509,17 @@ public final class Presentation implements core.feedback.FeedbackSink, core.feed
   `presentation.nameTags/tabListNames`.
 - Join/leave/death: an extra broadcast line rendered from the equipped template (vanilla lines are not suppressed).
 - Level up: several level-ups in one commit become one with the last level. With `levelUpTitle` and the popup switch on,
-  Better-UI gets `Notices.show` (popup kind, `{"level":N,"unlocks":[{"label","name","colors"}]}`, at most 8, titles then
-  badges first, empty when unlock messages are off); if that returns false the server types a vanilla title "Level N"
-  with the first unlock as subtitle. The player also gets the chat line "<name> reached Level N".
+  Better-UI gets `Notices.show` (popup kind, the JSON below); if that returns false the server types a vanilla title
+  "Level N" with the first unlock as subtitle. The player also gets the chat line "<name> reached Level N".
+  `{"level":N,"oldLevel":N,"unlocks":[{"label","name","colors":[rgb]}],"effectColors":[rgb],"rewards":{"coins",
+  "coinDecimals","claimChunks","forceLoadChunks","homes","major","fireworks","unlockCount"}}`
+  - `unlocks`: at most 8, titles then badges first, empty when unlock messages are off.
+  - `effectColors`: the colors of the equipped LEVEL_UP_EFFECT; omitted when there are none.
+  - `rewards`: present only when a milestone was reached; totals over all of them. `coins` is in the smallest currency
+    unit with `coinDecimals` decimals and counts only deposits newly queued by this change, so a repeated milestone
+    adds none. Rewards of an inactive integration are 0. `major`: a reached milestone level is divisible by 25.
+    `fireworks`: `levelUpFireworks` and the player's effects switch both allow them. `unlockCount`: the visible
+    unlocks before the cap of 8.
 - Level-up sound and fireworks come from the equipped LEVEL_UP_EFFECT (none equipped → vanilla
   `entity.player.levelup` sound, no fireworks), only when the toggle `LEVEL_UP_EFFECTS` is on and config allows.
 - Trails: every `trailIntervalTicks` (5–10) process at most `trailMaxPlayersPerTick` players round-robin; skip when

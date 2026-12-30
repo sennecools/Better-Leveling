@@ -1,8 +1,11 @@
 package com.betterleveling.presentation;
 
+import com.betterleveling.bridge.ServerContext;
 import com.betterleveling.bridge.TextGradients;
+import com.betterleveling.core.config.LevelMilestone;
 import com.betterleveling.core.cosmetic.CosmeticCategory;
 import com.betterleveling.core.cosmetic.CosmeticDefinition;
+import com.betterleveling.core.service.IntegrationStatus;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import net.minecraft.network.chat.Component;
@@ -10,6 +13,10 @@ import net.minecraft.network.chat.MutableComponent;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
+import java.util.function.ToLongFunction;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** What a level-up says: the data for Better-UI, the chat line and the parts of the vanilla title. */
 final class LevelAnnouncement {
@@ -21,6 +28,32 @@ final class LevelAnnouncement {
     private static final List<Integer> NUMBER_COLORS = List.of(0xFFF3C4, GOLD);
     private static final List<Integer> PLAIN_UNLOCK_COLORS = List.of(0xA9B9E6, 0x7F97FF);
     private static final int MAX_UNLOCKS = 8;
+    private static final int MAJOR_LEVEL_STEP = 25;
+    private static final Pattern SMALLEST_COIN_FRACTION = Pattern.compile("0\\.(0*1)");
+
+    /** What the milestones of one level-up really grant; coins are in the currency's smallest unit. */
+    record Rewards(long coins, int coinDecimals, long claimChunks, long forceLoadChunks, long homes, boolean major,
+                   boolean fireworks) {
+
+        static Rewards of(List<LevelMilestone> milestones, Optional<ServerContext> context, boolean fireworks) {
+            IntegrationStatus active = context.map(ServerContext::integrations).orElse(IntegrationStatus.NONE);
+            // A bare "1" is an unformatted amount: the unit is unknown, so no coins are claimed.
+            String smallest = active.simpleEconomy() ? context.orElseThrow().coins().format(1) : "1";
+            Matcher fraction = SMALLEST_COIN_FRACTION.matcher(smallest);
+            return new Rewards(
+                    smallest.equals("1") ? 0 : total(milestones, LevelMilestone::coins),
+                    fraction.find() ? fraction.group(1).length() : 0,
+                    active.ftbChunks() ? total(milestones, LevelMilestone::claimChunks) : 0,
+                    active.ftbChunks() ? total(milestones, LevelMilestone::forceLoadChunks) : 0,
+                    active.ftbEssentialsHomes() ? total(milestones, LevelMilestone::homes) : 0,
+                    milestones.stream().anyMatch(milestone -> milestone.level() % MAJOR_LEVEL_STEP == 0),
+                    fireworks);
+        }
+
+        private static long total(List<LevelMilestone> milestones, ToLongFunction<LevelMilestone> reward) {
+            return milestones.stream().mapToLong(reward).reduce(0, Math::addExact);
+        }
+    }
 
     private LevelAnnouncement() {
     }
@@ -36,22 +69,44 @@ final class LevelAnnouncement {
                 .toList();
     }
 
-    static String json(int oldLevel, int level, List<CosmeticDefinition> unlocks) {
+    static String json(int oldLevel, int level, List<CosmeticDefinition> unlocks, List<Integer> effectColors,
+                       Optional<Rewards> rewards) {
         JsonArray list = new JsonArray();
         ordered(unlocks).stream().limit(MAX_UNLOCKS).forEach(unlock -> {
-            JsonArray colors = new JsonArray();
-            unlock.colors().forEach(colors::add);
             JsonObject entry = new JsonObject();
             entry.addProperty("label", label(unlock.category()));
             entry.addProperty("name", unlock.displayName());
-            entry.add("colors", colors);
+            entry.add("colors", array(unlock.colors()));
             list.add(entry);
         });
         JsonObject data = new JsonObject();
         data.addProperty("level", level);
         data.addProperty("oldLevel", oldLevel);
         data.add("unlocks", list);
+        if (!effectColors.isEmpty()) {
+            data.add("effectColors", array(effectColors));
+        }
+        rewards.ifPresent(granted -> data.add("rewards", rewards(granted, unlocks.size())));
         return data.toString();
+    }
+
+    private static JsonObject rewards(Rewards granted, int unlockCount) {
+        JsonObject data = new JsonObject();
+        data.addProperty("coins", granted.coins());
+        data.addProperty("coinDecimals", granted.coinDecimals());
+        data.addProperty("claimChunks", granted.claimChunks());
+        data.addProperty("forceLoadChunks", granted.forceLoadChunks());
+        data.addProperty("homes", granted.homes());
+        data.addProperty("major", granted.major());
+        data.addProperty("fireworks", granted.fireworks());
+        data.addProperty("unlockCount", unlockCount);
+        return data;
+    }
+
+    private static JsonArray array(List<Integer> colors) {
+        JsonArray array = new JsonArray();
+        colors.forEach(array::add);
+        return array;
     }
 
     static Component chatLine(String name, int level) {

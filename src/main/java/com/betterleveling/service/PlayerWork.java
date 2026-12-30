@@ -192,11 +192,10 @@ final class PlayerWork {
 
     private void reached(int oldLevel, int newLevel) {
         for (LevelMilestone m : rules.progression().milestonesBetween(oldLevel, newLevel)) {
-            milestones.add(m);
-            if (m.coins() > 0) {
-                deposit(CoinPurpose.MILESTONE_REWARD, CoinKeys.milestone(player, m.level()),
-                        Integer.toString(m.level()), m.coins());
-            }
+            boolean paying = deposit(CoinPurpose.MILESTONE_REWARD, CoinKeys.milestone(player, m.level()),
+                    Integer.toString(m.level()), m.coins());
+            milestones.add(paying ? m : new LevelMilestone(m.level(), 0, m.cosmeticIds(), m.claimChunks(),
+                    m.forceLoadChunks(), m.homes()));
             for (String id : m.cosmeticIds()) {
                 grantCosmetic(id, CosmeticSource.MILESTONE);
             }
@@ -246,14 +245,16 @@ final class PlayerWork {
         loadoutDirty = true;
     }
 
-    void deposit(CoinPurpose purpose, String key, String target, long amount) {
+    boolean deposit(CoinPurpose purpose, String key, String target, long amount) {
         if (!economy || amount <= 0) {
-            return;
+            return false;
         }
         CoinTransaction row = CoinTransaction.pending(key, player, purpose, target, amount, tx.now());
-        if (tx.coinTransactions().insertIfAbsent(row)) {
-            deposits.add(row);
+        if (!tx.coinTransactions().insertIfAbsent(row)) {
+            return false;
         }
+        deposits.add(row);
+        return true;
     }
 
     /** CONTRACTS.md 12.3 steps 1-3 for one buffered event. */

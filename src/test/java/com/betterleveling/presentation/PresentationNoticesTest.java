@@ -2,7 +2,10 @@ package com.betterleveling.presentation;
 
 //? if neoforge && <1.21.2 {
 import com.betterleveling.api.PlayerProgressionView;
+import com.betterleveling.bridge.ServerContext;
+import com.betterleveling.bridge.ServerContextHolder;
 import com.betterleveling.core.config.BetterLevelingConfig;
+import com.betterleveling.core.config.LevelMilestone;
 import com.betterleveling.core.cosmetic.CosmeticCategory;
 import com.betterleveling.core.cosmetic.CosmeticDefinition;
 import com.betterleveling.core.cosmetic.CosmeticSource;
@@ -11,11 +14,15 @@ import com.betterleveling.core.cosmetic.Loadout;
 import com.betterleveling.core.daily.ChallengeType;
 import com.betterleveling.core.daily.DailyAssignment;
 import com.betterleveling.core.daily.DailyDay;
+import com.betterleveling.core.economy.CoinGateway;
 import com.betterleveling.core.feedback.Feedback;
+import com.betterleveling.core.service.IntegrationStatus;
 import com.betterleveling.core.service.RuleSet;
 import com.betterleveling.cosmetics.ConfiguredCosmeticCatalog;
 import com.betterleveling.daily.ConfiguredDailyPlanner;
 import com.betterleveling.progression.ConfiguredProgressionRules;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.mojang.authlib.GameProfile;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.core.BlockPos;
@@ -44,7 +51,10 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
+import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -116,6 +126,8 @@ class PresentationNoticesTest {
     private Client alex;
     private Client sam;
     private Presentation presentation;
+    private ServerContext installed;
+    private ServerContext replaced;
 
     @BeforeAll
     static void startServer() throws Exception {
@@ -165,6 +177,11 @@ class PresentationNoticesTest {
     @AfterEach
     void removePlayers() {
         presentation.close();
+        if (installed != null) {
+            ServerContextHolder.clear(installed);
+            ServerContextHolder.install(replaced);
+            installed = null;
+        }
         server.getPlayerList().remove(alex.player());
         server.getPlayerList().remove(sam.player());
     }
@@ -412,7 +429,8 @@ class PresentationNoticesTest {
     void theNoticeNamesTheNewCategories() {
         String json = LevelAnnouncement.json(39, 40, List.of(
                 new CosmeticDefinition("chat", CosmeticCategory.CHAT_COLOR, "Sky Text", 0, 20, "", List.of(1), ""),
-                new CosmeticDefinition("plate", CosmeticCategory.NAME_PLATE, "Plate", 0, 40, "", List.of(1, 2), "")));
+                new CosmeticDefinition("plate", CosmeticCategory.NAME_PLATE, "Plate", 0, 40, "", List.of(1, 2), "")),
+                List.of(), Optional.empty());
 
         assertTrue(json.contains("\"label\":\"Chat color\""), json);
         assertTrue(json.contains("\"label\":\"Name plate\""), json);
@@ -432,6 +450,102 @@ class PresentationNoticesTest {
         Choices.set(alex.player(), NoticePreferences.POPUP, false);
         assertEquals(List.of("sound entity.player.levelup"), levelUp(alex, Loadout.EMPTY));
         assertEquals(List.of(), Drawing.SHOWN);
+    }
+
+    private static final IntegrationStatus ALL_INTEGRATIONS = new IntegrationStatus(true, true, true, true, true);
+
+    private static LevelMilestone milestone(int level, long coins, int claims, int forceLoads, int homes) {
+        return new LevelMilestone(level, coins, List.of(), claims, forceLoads, homes);
+    }
+
+    private static ServerContext context(IntegrationStatus integrations, String smallestCoin) {
+        CoinGateway coins = (CoinGateway) Proxy.newProxyInstance(CoinGateway.class.getClassLoader(),
+                new Class<?>[] {CoinGateway.class}, (proxy, method, args) -> {
+                    assertEquals("format", method.getName());
+                    return smallestCoin;
+                });
+        return (ServerContext) Proxy.newProxyInstance(ServerContext.class.getClassLoader(),
+                new Class<?>[] {ServerContext.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "integrations" -> integrations;
+                    case "coins" -> coins;
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+    }
+
+    // The test server runs the mod's own runtime, so its context is put back afterwards.
+    private void install(IntegrationStatus integrations) {
+        replaced = ServerContextHolder.require();
+        ServerContextHolder.clear(replaced);
+        installed = context(integrations, "0.01 coins");
+        ServerContextHolder.install(installed);
+    }
+
+    private static JsonObject shownNotice() {
+        assertEquals(1, Drawing.SHOWN.size());
+        return JsonParser.parseString(Drawing.SHOWN.get(0).substring("level.popup ".length())).getAsJsonObject();
+    }
+
+    @Test
+    void severalMilestonesSendSummedRewardsAndTheEffectColors() {
+        use(Drawing.class.getName());
+        install(ALL_INTEGRATIONS);
+        presentation.publish(new Feedback.LevelUp(alex.id(), 9, 10, List.of(milestone(10, 10_000, 2, 0, 0))));
+        presentation.publish(new Feedback.LevelUp(alex.id(), 10, 25,
+                List.of(milestone(20, 20_000, 2, 1, 0), milestone(25, 25_000, 0, 0, 1))));
+        unlock(alex, CosmeticSource.MILESTONE);
+        state(alex, MYTHIC);
+
+        JsonObject notice = shownNotice();
+        assertEquals(JsonParser.parseString("{'coins':55000,'coinDecimals':2,'claimChunks':4,'forceLoadChunks':1,"
+                + "'homes':1,'major':true,'fireworks':true,'unlockCount':1}"), notice.get("rewards"));
+        assertEquals(rules.cosmetics().find("effect_mythic").orElseThrow().colors(),
+                notice.getAsJsonArray("effectColors").asList().stream().map(color -> color.getAsInt()).toList());
+        assertEquals(9, notice.get("oldLevel").getAsInt());
+
+        Drawing.SHOWN.clear();
+        presentation.publish(new Feedback.LevelUp(alex.id(), 25, 26, List.of()));
+        state(alex, Loadout.EMPTY);
+        assertEquals("level.popup {\"level\":26,\"oldLevel\":25,\"unlocks\":[]}", Drawing.SHOWN.get(0));
+    }
+
+    @Test
+    void missingIntegrationsAndSwitchedOffEffectsAreLeftOutOfTheRewards() {
+        use(Drawing.class.getName());
+        install(IntegrationStatus.NONE);
+        Choices.set(alex.player(), NoticePreferences.EFFECTS, false);
+        Choices.set(alex.player(), NoticePreferences.UNLOCKS, false);
+        presentation.publish(new Feedback.LevelUp(alex.id(), 9, 10, List.of(milestone(10, 10_000, 2, 1, 1))));
+        unlock(alex, CosmeticSource.MILESTONE);
+        state(alex, Loadout.EMPTY);
+
+        assertEquals(JsonParser.parseString("{'coins':0,'coinDecimals':0,'claimChunks':0,'forceLoadChunks':0,"
+                + "'homes':0,'major':false,'fireworks':false,'unlockCount':0}"), shownNotice().get("rewards"));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "1 coin    | 5000 | 0", "$1 | 5000 | 0", "0.01 coins | 5000 | 2", "$0.01 | 5000 | 2",
+            "0.000001 ¤ | 5000 | 6", "1 | 0 | 0"})
+    void theCoinUnitFollowsTheCurrency(String smallestCoin, long coins, int decimals) {
+        LevelAnnouncement.Rewards rewards = LevelAnnouncement.Rewards.of(List.of(milestone(5, 5000, 0, 0, 0)),
+                Optional.of(context(ALL_INTEGRATIONS, smallestCoin)), true);
+
+        assertEquals(coins, rewards.coins());
+        assertEquals(decimals, rewards.coinDecimals());
+    }
+
+    @Test
+    void theUnlockCountIncludesWhatTheCapLeavesOut() {
+        List<CosmeticDefinition> unlocks = java.util.stream.IntStream.range(0, 10)
+                .mapToObj(i -> new CosmeticDefinition("chat" + i, CosmeticCategory.CHAT_COLOR, "Sky " + i, 0, 20, "",
+                        List.of(1), ""))
+                .toList();
+        JsonObject notice = JsonParser.parseString(LevelAnnouncement.json(4, 5, unlocks, List.of(),
+                Optional.of(LevelAnnouncement.Rewards.of(List.of(milestone(5, 0, 0, 0, 0)), Optional.empty(), true))))
+                .getAsJsonObject();
+
+        assertEquals(8, notice.getAsJsonArray("unlocks").size());
+        assertEquals(10, notice.getAsJsonObject("rewards").get("unlockCount").getAsInt());
     }
 }
 //?}

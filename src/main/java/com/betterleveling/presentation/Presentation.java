@@ -4,6 +4,7 @@ import com.betterleveling.api.PlayerProgressionView;
 import com.betterleveling.bridge.ProgressGate;
 import com.betterleveling.bridge.ServerContextHolder;
 import com.betterleveling.bridge.TextGradients;
+import com.betterleveling.core.config.LevelMilestone;
 import com.betterleveling.core.config.PresentationConfig;
 import com.betterleveling.core.cosmetic.CosmeticCategory;
 import com.betterleveling.core.cosmetic.CosmeticDefinition;
@@ -68,6 +69,7 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
         private int pendingOldLevel;
         private int pendingLevel;
         private final List<CosmeticDefinition> pendingUnlocks = new ArrayList<>();
+        private final List<LevelMilestone> pendingMilestones = new ArrayList<>();
         private long joinedAt = NOT_JOINING;
     }
 
@@ -124,6 +126,7 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
                     session.pendingOldLevel = up.oldLevel();
                 }
                 session.pendingLevel = up.newLevel();
+                session.pendingMilestones.addAll(up.milestones());
             }
             case Feedback.DailyUpdated updated -> {
                 challenges.update(updated.day(), tick);
@@ -337,6 +340,7 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
             levelUp(player, session, session.pendingLevel);
             session.pendingLevel = 0;
             session.pendingUnlocks.clear();
+            session.pendingMilestones.clear();
         }
         syncBar(player);
     }
@@ -344,17 +348,22 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
     private void levelUp(ServerPlayer player, Session session, int level) {
         RuleSet current = rules.get();
         PresentationConfig config = current.config().presentation();
+        Optional<CosmeticDefinition> effect =
+                NameDecor.equipped(session.loadout, current.cosmetics(), CosmeticCategory.LEVEL_UP_EFFECT);
         if (config.levelUpTitle() && wants(player, NoticePreferences.POPUP)) {
             List<CosmeticDefinition> unlocks = wants(player, NoticePreferences.UNLOCKS)
                     ? session.pendingUnlocks : List.of();
-            String json = LevelAnnouncement.json(session.pendingOldLevel, level, unlocks);
+            Optional<LevelAnnouncement.Rewards> rewards = session.pendingMilestones.isEmpty()
+                    ? Optional.empty()
+                    : Optional.of(LevelAnnouncement.Rewards.of(session.pendingMilestones, ServerContextHolder.current(),
+                            config.levelUpFireworks() && wants(player, NoticePreferences.EFFECTS)));
+            String json = LevelAnnouncement.json(session.pendingOldLevel, level, unlocks,
+                    effect.map(CosmeticDefinition::colors).orElse(List.of()), rewards);
             if (!notices.show(player, NoticePreferences.POPUP, json)) {
                 titles.start(player, level, LevelAnnouncement.subtitle(unlocks));
             }
             player.sendSystemMessage(LevelAnnouncement.chatLine(profileName(player), level));
         }
-        Optional<CosmeticDefinition> effect =
-                NameDecor.equipped(session.loadout, current.cosmetics(), CosmeticCategory.LEVEL_UP_EFFECT);
         if (config.levelUpSound() && wants(player, NoticePreferences.EFFECTS)) {
             LevelUpEffects.sound(player, effect);
         }

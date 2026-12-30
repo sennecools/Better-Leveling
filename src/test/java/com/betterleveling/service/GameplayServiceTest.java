@@ -345,6 +345,7 @@ class GameplayServiceTest {
         assertEquals(ActionResult.SUCCESS, result(service.adminSetLevel(P, 3)));
         Feedback.LevelUp up = feedback.of(Feedback.LevelUp.class).get(0);
         assertEquals(List.of(2, 3), up.milestones().stream().map(m -> m.level()).toList());
+        assertEquals(100, up.milestones().stream().mapToLong(m -> m.coins()).sum());
         assertEquals(1, feedback.of(Feedback.CosmeticUnlocked.class).size());
         assertEquals(100, coins.balance(P));
         assertEquals(20, snap(service).progression().totalXp());
@@ -353,6 +354,8 @@ class GameplayServiceTest {
         feedback.clear();
         assertEquals(ActionResult.SUCCESS, result(service.adminSetLevel(P, 3)));
         assertEquals(1, feedback.of(Feedback.LevelUp.class).size());
+        assertEquals(0, feedback.of(Feedback.LevelUp.class).get(0).milestones().stream()
+                .mapToLong(m -> m.coins()).sum());
         assertTrue(feedback.of(Feedback.CosmeticUnlocked.class).isEmpty());
         assertEquals(100, coins.balance(P));
         assertEquals(1, rows(CoinPurpose.MILESTONE_REWARD).size());

@@ -65,6 +65,7 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
     private static final class Session {
         private PlayerProgressionView view;
         private Loadout loadout = Loadout.EMPTY;
+        private int pendingOldLevel;
         private int pendingLevel;
         private final List<CosmeticDefinition> pendingUnlocks = new ArrayList<>();
         private long joinedAt = NOT_JOINING;
@@ -117,7 +118,13 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
         switch (feedback) {
             case Feedback.XpGained gained -> actionBar.addXp(id, tick, gained.xp());
             case Feedback.CoinsGained gained -> actionBar.addCoins(id, tick, gained.amount(), gained.display());
-            case Feedback.LevelUp up -> session(id).pendingLevel = up.newLevel();
+            case Feedback.LevelUp up -> {
+                Session session = session(id);
+                if (session.pendingLevel == 0) {
+                    session.pendingOldLevel = up.oldLevel();
+                }
+                session.pendingLevel = up.newLevel();
+            }
             case Feedback.DailyUpdated updated -> {
                 challenges.update(updated.day(), tick);
                 syncBar(player);
@@ -340,7 +347,8 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
         if (config.levelUpTitle() && wants(player, NoticePreferences.POPUP)) {
             List<CosmeticDefinition> unlocks = wants(player, NoticePreferences.UNLOCKS)
                     ? session.pendingUnlocks : List.of();
-            if (!notices.show(player, NoticePreferences.POPUP, LevelAnnouncement.json(level, unlocks))) {
+            String json = LevelAnnouncement.json(session.pendingOldLevel, level, unlocks);
+            if (!notices.show(player, NoticePreferences.POPUP, json)) {
                 titles.start(player, level, LevelAnnouncement.subtitle(unlocks));
             }
             player.sendSystemMessage(LevelAnnouncement.chatLine(profileName(player), level));

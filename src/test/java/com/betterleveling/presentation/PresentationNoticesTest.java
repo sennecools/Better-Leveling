@@ -400,12 +400,17 @@ class PresentationNoticesTest {
         assertEquals(List.of(), received(sam));
         assertEquals(1, Drawing.SHOWN.size());
         assertTrue(Drawing.SHOWN.get(0).startsWith(
-                "level.popup {\"level\":7,\"unlocks\":[{\"label\":\"Join message\",\"name\":\"Herald\""));
+                "level.popup {\"level\":7,\"oldLevel\":4,\"unlocks\":[{\"label\":\"Join message\",\"name\":\"Herald\""));
+
+        Drawing.SHOWN.clear();
+        presentation.publish(new Feedback.LevelUp(alex.id(), 7, 9, List.of()));
+        state(alex, Loadout.EMPTY);
+        assertEquals(List.of("level.popup {\"level\":9,\"oldLevel\":7,\"unlocks\":[]}"), Drawing.SHOWN);
     }
 
     @Test
     void theNoticeNamesTheNewCategories() {
-        String json = LevelAnnouncement.json(40, List.of(
+        String json = LevelAnnouncement.json(39, 40, List.of(
                 new CosmeticDefinition("chat", CosmeticCategory.CHAT_COLOR, "Sky Text", 0, 20, "", List.of(1), ""),
                 new CosmeticDefinition("plate", CosmeticCategory.NAME_PLATE, "Plate", 0, 40, "", List.of(1, 2), "")));
 
@@ -420,7 +425,7 @@ class PresentationNoticesTest {
         presentation.publish(new Feedback.LevelUp(alex.id(), 4, 5, List.of()));
         unlock(alex, CosmeticSource.MILESTONE);
         state(alex, Loadout.EMPTY);
-        assertEquals(List.of("level.popup {\"level\":5,\"unlocks\":[]}"), Drawing.SHOWN);
+        assertEquals(List.of("level.popup {\"level\":5,\"oldLevel\":4,\"unlocks\":[]}"), Drawing.SHOWN);
         received(alex);
 
         Drawing.SHOWN.clear();

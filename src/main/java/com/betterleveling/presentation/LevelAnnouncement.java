@@ -36,7 +36,7 @@ final class LevelAnnouncement {
                 .toList();
     }
 
-    static String json(int level, List<CosmeticDefinition> unlocks) {
+    static String json(int oldLevel, int level, List<CosmeticDefinition> unlocks) {
         JsonArray list = new JsonArray();
         ordered(unlocks).stream().limit(MAX_UNLOCKS).forEach(unlock -> {
             JsonArray colors = new JsonArray();
@@ -49,6 +49,7 @@ final class LevelAnnouncement {
         });
         JsonObject data = new JsonObject();
         data.addProperty("level", level);
+        data.addProperty("oldLevel", oldLevel);
         data.add("unlocks", list);
         return data.toString();
     }

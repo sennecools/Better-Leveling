@@ -47,4 +47,22 @@ class BetterLevelingAPITest {
         assertThrows(IllegalArgumentException.class, () -> new PlayerProgressionView(P, 0, 0, 0, 0, "✧",
                 Optional.empty(), Optional.empty(), List.of(), "[✧0]"));
     }
+
+    @Test
+    void namePlateIsEmptyOrTwoCopiedColours() {
+        assertEquals(List.of(), plated(List.of()).namePlateRgb());
+        java.util.ArrayList<Integer> rgb = new java.util.ArrayList<>(List.of(1, 0xFFFFFF));
+        PlayerProgressionView view = plated(rgb);
+        rgb.clear();
+        assertEquals(List.of(1, 0xFFFFFF), view.namePlateRgb());
+        assertThrows(UnsupportedOperationException.class, () -> view.namePlateRgb().add(4));
+        for (List<Integer> invalid : List.of(List.of(1), List.of(1, 2, 3), List.of(-1, 2), List.of(1, 0x1000000))) {
+            assertThrows(IllegalArgumentException.class, () -> plated(invalid));
+        }
+    }
+
+    private static PlayerProgressionView plated(List<Integer> plate) {
+        return new PlayerProgressionView(P, 1, 0, 112, 0, "✧", Optional.empty(), Optional.empty(), List.of(),
+                "[✧1]", plate);
+    }
 }

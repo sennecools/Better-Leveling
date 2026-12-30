@@ -24,6 +24,9 @@ public final class ProgressionViews {
         List<Integer> gradient = equipped(loadout, catalog, CosmeticCategory.NAME_GRADIENT)
                 .map(CosmeticDefinition::colors)
                 .orElse(List.of());
+        List<Integer> plate = equipped(loadout, catalog, CosmeticCategory.NAME_PLATE)
+                .map(CosmeticDefinition::colors)
+                .orElse(List.of());
         return new PlayerProgressionView(
                 record.player(),
                 level,
@@ -34,7 +37,8 @@ public final class ProgressionViews {
                 title.map(CosmeticDefinition::text),
                 badge.map(CosmeticDefinition::text),
                 gradient,
-                rules.formattedStar(level));
+                rules.formattedStar(level),
+                plate);
     }
 
     private static Optional<CosmeticDefinition> equipped(Loadout loadout, CosmeticCatalog catalog,

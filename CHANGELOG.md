@@ -11,6 +11,7 @@
   [Updating from 1.3.0 or older](README.md#updating-from-130-or-older).
 - With Better-UI 4.2.0 or newer a level-up is an animation above the crosshair that shows the new level and what you
   unlocked. Without it, the vanilla title types out "Level N" with the unlock below it.
+- At a milestone, coins that the Better-UI reward card shows are not repeated above the hotbar.
 - A level-up now also sends you the chat line "Name reached Level N". It follows the level-up title switch.
 - Back up your config file and database before you update. Going back to 1.3.0 needs
   [a few steps](README.md#going-back-to-130), or Better Leveling does not start at all.

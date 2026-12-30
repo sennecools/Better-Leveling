@@ -43,6 +43,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
@@ -361,6 +362,23 @@ class GameplayServiceTest {
         assertEquals(1, rows(CoinPurpose.MILESTONE_REWARD).size());
         assertEquals(ActionResult.INVALID, result(service.adminSetLevel(P, 11)));
         assertEquals(ActionResult.INVALID, result(service.adminAddXp(P, 0)));
+    }
+
+    @Test
+    void onlyTheFirstAttemptOfAMilestoneRewardNamesItsLevel() {
+        GameplayService service = joined(ALL);
+        feedback.clear();
+        result(service.adminSetLevel(P, 2));
+        assertEquals(OptionalInt.of(2), feedback.of(Feedback.CoinsGained.class).get(0).milestone());
+
+        feedback.clear();
+        coins.script(CoinResult.UNAVAILABLE);
+        storage.transactionBlocking("t", tx -> tx.coinTransactions().insertIfAbsent(CoinTransaction.pending(
+                CoinKeys.milestone(P, 7), P, CoinPurpose.MILESTONE_REWARD, "7", 25, tx.now())));
+        service.tick(6000);
+        service.tick(12000);
+        assertEquals(List.of(OptionalInt.empty()), feedback.of(Feedback.CoinsGained.class).stream()
+                .map(Feedback.CoinsGained::milestone).toList());
     }
 
     @Test

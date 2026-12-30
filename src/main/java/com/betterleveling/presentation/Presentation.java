@@ -47,11 +47,13 @@ import java.util.function.Consumer;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -70,6 +72,7 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
         private int pendingLevel;
         private final List<CosmeticDefinition> pendingUnlocks = new ArrayList<>();
         private final List<LevelMilestone> pendingMilestones = new ArrayList<>();
+        private final Set<Integer> cardMilestones = new HashSet<>();
         private long joinedAt = NOT_JOINING;
     }
 
@@ -119,7 +122,13 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
         long tick = server.getTickCount();
         switch (feedback) {
             case Feedback.XpGained gained -> actionBar.addXp(id, tick, gained.xp());
-            case Feedback.CoinsGained gained -> actionBar.addCoins(id, tick, gained.amount(), gained.display());
+            case Feedback.CoinsGained gained -> {
+                // The reward card of a milestone already shows these coins.
+                if (gained.milestone().isEmpty()
+                        || !session(id).cardMilestones.remove(gained.milestone().getAsInt())) {
+                    actionBar.addCoins(id, tick, gained.amount(), gained.display());
+                }
+            }
             case Feedback.LevelUp up -> {
                 Session session = session(id);
                 if (session.pendingLevel == 0) {
@@ -361,6 +370,8 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
                     effect.map(CosmeticDefinition::colors).orElse(List.of()), rewards);
             if (!notices.show(player, NoticePreferences.POPUP, json)) {
                 titles.start(player, level, LevelAnnouncement.subtitle(unlocks));
+            } else if (rewards.filter(granted -> granted.coins() > 0).isPresent()) {
+                session.pendingMilestones.forEach(milestone -> session.cardMilestones.add(milestone.level()));
             }
             player.sendSystemMessage(LevelAnnouncement.chatLine(profileName(player), level));
         }

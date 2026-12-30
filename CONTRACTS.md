@@ -67,7 +67,8 @@ public final class BetterLevelingAPI {
     public static boolean isAvailable();
 }
 public record PlayerProgressionView(UUID uuid, int level, long xp, long xpForNextLevel, int star, String starIcon,
-        Optional<String> title, Optional<String> badge, List<Integer> nameGradientRgb, String formattedStar)
+        Optional<String> title, Optional<String> badge, List<Integer> nameGradientRgb, String formattedStar,
+        List<Integer> namePlateRgb)
 public interface api.internal.ProgressionViewSource { Optional<PlayerProgressionView> view(UUID player); }
 public final class api.internal.ApiInstaller { install(source) /* ISE if one installed */; boolean uninstall(source); ProgressionViewSource current(); }
 ```
@@ -76,6 +77,8 @@ public final class api.internal.ApiInstaller { install(source) /* ISE if one ins
 - Field semantics: `xp` is XP into the current level; `xpForNextLevel` is 0 at max level; `star`/`starIcon` per §6;
   `title`/`badge` are the plain `text` of the equipped TITLE/BADGE cosmetic; `nameGradientRgb` the `colors` of the
   equipped NAME_GRADIENT (empty = none); `formattedStar` = `"[" + starIcon + level + "]"`, e.g. `[★12]`.
+- `namePlateRgb` holds the equipped plate's fill and border colours, in that order. It is empty when there
+  is no plate. The previous ten-argument constructor remains available and supplies an empty list.
 - Built only by `core.progression.ProgressionViews.build`. Equipped ids missing from the catalog read as unequipped.
 
 ## 3. Core type index (all in `core`, pure, immutable records validate in constructors)
@@ -501,7 +504,8 @@ public final class Presentation implements core.feedback.FeedbackSink, core.feed
 - It keeps the latest `PlayerStateChanged(view, loadout)` per online player (no service reference) and drops it on
   `PlayerLoggedOutEvent`.
 - Feedback order within one commit (service guarantees): `XpGained…`, `ChallengeCompleted…`, `LevelUp`,
-  `CosmeticUnlocked…`, `DailyUpdated`, `PlayerStateChanged`. `CoinsGained` arrives after its deposit succeeds.
+  `CosmeticUnlocked…`, `DailyUpdated`, `PlayerStateChanged`. `CoinsGained` arrives after its deposit succeeds;
+  the first attempt of a milestone reward names its level.
 - Name format: `PlayerEvent.NameFormat` and `PlayerEvent.TabListNameFormat` at `EventPriority.LOWEST` prepend
   badge, title (colors from its definition) before the **existing** display name;
   the name gradient is applied only when the existing name's `getString()` equals the profile name (keeps other
@@ -525,7 +529,8 @@ public final class Presentation implements core.feedback.FeedbackSink, core.feed
 - Trails: every `trailIntervalTicks` (5–10) process at most `trailMaxPlayersPerTick` players round-robin; skip when
   not moved since the last puff, invisible, spectator or vanished; send particles only to viewers within
   `trailViewDistance` that have `SEE_OTHER_TRAILS` on (the owner always sees their own).
-- ActionBar: sum `XpGained`/`CoinsGained` per player over `actionBarAggregateTicks`, then show one line; toggle
+- ActionBar: sum `XpGained`/`CoinsGained` per player over `actionBarAggregateTicks`, then show one line; milestone
+  coins are left out when Better-UI was sent a level-up notice whose rewards include coins; toggle
   `XP_ACTIONBAR`. BossBar: shows the tracked slot from the latest `DailyUpdated`; hides 100 ticks after the slot
   completes; toggle `CHALLENGE_BOSSBAR`; tracking is cleared on logout.
 - Completion feedback: `ChallengeCompleted` sends the player a chat line with the challenge description and XP

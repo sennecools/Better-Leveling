@@ -47,6 +47,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -660,7 +661,7 @@ public final class GameplayService implements LevelingService, GameplayEventSink
                         LOG.warn("Recording deposit {} failed; it stays pending", row.key(), unwrap(error));
                     } else if (completed && !stopped && online.contains(row.player())) {
                         ports.feedback().publish(new Feedback.CoinsGained(row.player(), row.amount(),
-                                ports.coins().format(row.amount())));
+                                ports.coins().format(row.amount()), freshMilestone(row)));
                     }
                 });
     }
@@ -682,6 +683,12 @@ public final class GameplayService implements LevelingService, GameplayEventSink
             tx.coinTransactions().update(journal);
         }
         return false;
+    }
+
+    // A retried reward arrives long after its level-up, so it counts as ordinary coins.
+    private static OptionalInt freshMilestone(CoinTransaction row) {
+        return row.purpose() == CoinPurpose.MILESTONE_REWARD && row.attempts() == 0
+                ? OptionalInt.of(Integer.parseInt(row.target())) : OptionalInt.empty();
     }
 
     static String reason(CoinTransaction row) {

@@ -26,7 +26,8 @@ class ProgressionViewsTest {
     private static final List<CosmeticDefinition> DEFS = List.of(
             new CosmeticDefinition("title_a", CosmeticCategory.TITLE, "A", 0, 1, "Hero", List.of(0xFFFFFF), ""),
             new CosmeticDefinition("badge_a", CosmeticCategory.BADGE, "B", 0, 1, "✦", List.of(0xFFFFFF), ""),
-            new CosmeticDefinition("grad_a", CosmeticCategory.NAME_GRADIENT, "G", 0, 1, "", List.of(1, 2), ""));
+            new CosmeticDefinition("grad_a", CosmeticCategory.NAME_GRADIENT, "G", 0, 1, "", List.of(1, 2), ""),
+            new CosmeticDefinition("plate_a", CosmeticCategory.NAME_PLATE, "P", 0, 1, "", List.of(3, 4), ""));
 
     private static final CosmeticCatalog CATALOG = new CosmeticCatalog() {
         public List<CosmeticDefinition> all() {
@@ -97,10 +98,21 @@ class ProgressionViewsTest {
         Loadout loadout = Loadout.EMPTY
                 .withEquipped(CosmeticCategory.TITLE, Optional.of("title_a"))
                 .withEquipped(CosmeticCategory.BADGE, Optional.of("missing"))
-                .withEquipped(CosmeticCategory.NAME_GRADIENT, Optional.of("grad_a"));
+                .withEquipped(CosmeticCategory.NAME_GRADIENT, Optional.of("grad_a"))
+                .withEquipped(CosmeticCategory.NAME_PLATE, Optional.of("plate_a"));
         PlayerProgressionView view = ProgressionViews.build(
                 new ProgressionRecord(P, "Alice", 12, 30, 1000, 0, 0), loadout, CATALOG, RULES);
         assertEquals(new PlayerProgressionView(P, 12, 30, 100, 1, "★", Optional.of("Hero"), Optional.empty(),
-                List.of(1, 2), "[★12]"), view);
+                List.of(1, 2), "[★12]", List.of(3, 4)), view);
+    }
+
+    @Test
+    void plateIsEmptyWithoutAKnownNamePlate() {
+        for (Loadout loadout : List.of(Loadout.EMPTY,
+                Loadout.EMPTY.withEquipped(CosmeticCategory.NAME_PLATE, Optional.of("missing")),
+                Loadout.EMPTY.withEquipped(CosmeticCategory.NAME_PLATE, Optional.of("grad_a")))) {
+            assertEquals(List.of(), ProgressionViews.build(
+                    new ProgressionRecord(P, "Alice", 12, 30, 1000, 0, 0), loadout, CATALOG, RULES).namePlateRgb());
+        }
     }
 }

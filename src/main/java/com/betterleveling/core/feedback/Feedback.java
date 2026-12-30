@@ -11,6 +11,7 @@ import com.betterleveling.core.progression.XpSource;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.OptionalInt;
 import java.util.UUID;
 
 /** Committed facts published by the service to presentation on the main thread; order in CONTRACTS.md 11. */
@@ -26,11 +27,13 @@ public sealed interface Feedback {
         }
     }
 
-    record CoinsGained(UUID player, long amount, String display) implements Feedback {
+    /** milestone is the level whose reward this is, only when it was paid right after that level-up. */
+    record CoinsGained(UUID player, long amount, String display, OptionalInt milestone) implements Feedback {
         public CoinsGained {
             Checks.uuid(player, "player");
             Checks.positive(amount, "amount");
             Objects.requireNonNull(display, "display");
+            Objects.requireNonNull(milestone, "milestone");
         }
     }
 

@@ -18,6 +18,7 @@ import com.betterleveling.core.economy.CoinGateway;
 import com.betterleveling.core.feedback.Feedback;
 import com.betterleveling.core.service.IntegrationStatus;
 import com.betterleveling.core.service.RuleSet;
+import com.betterleveling.core.progression.XpSource;
 import com.betterleveling.cosmetics.ConfiguredCosmeticCatalog;
 import com.betterleveling.daily.ConfiguredDailyPlanner;
 import com.betterleveling.progression.ConfiguredProgressionRules;
@@ -36,6 +37,7 @@ import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.packs.repository.ServerPacksSource;
@@ -54,6 +56,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -230,6 +233,47 @@ class PresentationNoticesTest {
     private List<String> gain(Client client) {
         presentation.showGains(new ActionBarAggregator.Summary(client.id(), 25, 0, List.of()));
         return received(client);
+    }
+
+    private List<String> gainCoins(Client client, OptionalInt milestone) throws ReflectiveOperationException {
+        presentation.publish(new Feedback.XpGained(client.id(), XpSource.MINING, 25));
+        presentation.publish(new Feedback.CoinsGained(client.id(), 10_000, "100 coins", milestone));
+        // The test server never ticks, so the gain window is closed by moving its clock.
+        Field ticks = MinecraftServer.class.getDeclaredField("tickCount");
+        ticks.setAccessible(true);
+        ticks.setInt(server, server.getTickCount() + rules.config().presentation().actionBarAggregateTicks());
+        return refresh(client);
+    }
+
+    private void reachMilestone(Client client) {
+        presentation.publish(new Feedback.LevelUp(client.id(), 9, 10, List.of(milestone(10, 10_000, 0, 0, 0))));
+        state(client, Loadout.EMPTY);
+        received(client);
+    }
+
+    @Test
+    void coinsOnAShownRewardCardAreLeftOutOfTheActionBarOnce() throws ReflectiveOperationException {
+        use(Drawing.class.getName());
+        install(ALL_INTEGRATIONS);
+        reachMilestone(alex);
+
+        assertEquals(List.of("+25 XP  +100 coins"), gainCoins(alex, OptionalInt.empty()));
+        assertEquals(List.of("+25 XP  +100 coins"), gainCoins(alex, OptionalInt.of(20)));
+        assertEquals(List.of("+25 XP"), gainCoins(alex, OptionalInt.of(10)));
+        assertEquals(List.of("+25 XP  +100 coins"), gainCoins(alex, OptionalInt.of(10)));
+    }
+
+    @Test
+    void withoutARewardCardMilestoneCoinsStayInTheActionBar() throws ReflectiveOperationException {
+        install(ALL_INTEGRATIONS);
+        reachMilestone(alex);
+        assertEquals(List.of("+25 XP  +100 coins"), gainCoins(alex, OptionalInt.of(10)));
+
+        presentation.close();
+        use(Drawing.class.getName());
+        Choices.set(alex.player(), NoticePreferences.POPUP, false);
+        reachMilestone(alex);
+        assertEquals(List.of("+25 XP  +100 coins"), gainCoins(alex, OptionalInt.of(10)));
     }
 
     private List<String> unlock(Client client, CosmeticSource source) {

@@ -52,7 +52,8 @@ On Fabric, names in chat and the tab list are not decorated, and detection of pl
 - **Daily challenges:** three a day plus a bonus, in medium, hard and expert tiers with their own rewards. One free
   reroll a day, and paid rerolls after it.
 - **One daily overview:** `/today` shows the login claim and streak, the XP you can still earn and today's challenges.
-- **Cosmetics:** titles, badges, name gradients, particle trails, level-up effects and join, leave and death messages.
+- **Cosmetics:** titles, badges, name gradients, chat colors, name plates, particle trails, level-up effects and join,
+  leave and death messages.
 - **Level rewards:** cosmetics, coins, extra claim chunks and extra homes.
 - **Configurable:** XP values, the level curve, challenges, rewards and the cosmetic catalog are all in the config.
 
@@ -233,8 +234,26 @@ To use the new defaults, make a backup of the file, change what you want and run
 - **Cosmetics:** remove both `cosmetics` and `progression.milestones` from the file. This also removes your own cosmetics
   and level rewards. To keep them, add the entries you want from a newly generated file instead.
 
-Players do not get new level rewards for levels they already passed. Operators can hand out a cosmetic with
-`/leveladmin grantcosmetic <player> <id>`.
+Players do not get new level rewards for levels they already passed, except chat colors and name plates. Operators can
+hand out a cosmetic with `/leveladmin grantcosmetic <player> <id>`.
+
+### Updating from 1.3.0 or older
+
+A config file without its own `cosmetics.catalog` offers the new chat colors and name plates right away. A file that has
+the list needs the new entries in it. Copy the ones with `"category": "CHAT_COLOR"` and `"category": "NAME_PLATE"` from a
+newly generated file, or write your own:
+
+```json
+{"id": "chat_sky", "category": "CHAT_COLOR", "displayName": "Sky Text", "price": 0, "requiredLevel": 20,
+ "text": "", "colors": [10213631], "resourceId": ""},
+{"id": "plate_amethyst", "category": "NAME_PLATE", "displayName": "Amethyst Plate", "price": 0, "requiredLevel": 40,
+ "text": "", "colors": [5910448, 11832575], "resourceId": ""}
+```
+
+- A chat color takes one color, or two for a blend. A name plate takes two: the plate and its border.
+- With `price` 0 it unlocks at `requiredLevel`. With a price it is sold in the wardrobe from that level.
+- Players see name plates with Better-UI 4.2.0 or newer, and only on NeoForge with `presentation.nameTags` on.
+- Better-UI users need 4.2.0 or newer to see the two new wardrobe tabs.
 
 ### Good to know
 

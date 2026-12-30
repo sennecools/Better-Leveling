@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.0
+
+- New wardrobe category **Chat color**: five text colors for your chat messages, unlocked at levels 20 to 80. It works
+  without any client mod, on NeoForge and Fabric.
+- New wardrobe category **Name plate**: five plates behind your name in chat, unlocked at levels 40 to 95. Players see
+  plates with Better-UI 4.2.0 or newer, and the plain name without it. NeoForge only.
+- Both are also unlocked for players who already passed the level. They get them the next time they join.
+- If your config file has its own `cosmetics.catalog`, add the new entries to offer them. See
+  [Updating from 1.3.0 or older](README.md#updating-from-130-or-older).
+- Do not go back to 1.3.0 once players have equipped one of these: it cannot load their data.
+
 ## 1.3.0
 
 - With Better-UI 3.6.0 or newer you can choose which messages you get, under **Notifications** in its options. There is

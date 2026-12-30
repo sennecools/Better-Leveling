@@ -5,7 +5,7 @@ import com.betterleveling.core.cosmetic.CosmeticDefinition;
 
 import java.util.List;
 
-/** Built-in cosmetics; per category the milestone rewards come first, then the shop by ascending price. */
+/** Built-in cosmetics; per category the milestone rewards come first, then the shop by ascending price, or by level. */
 final class DefaultCosmetics {
 
     private DefaultCosmetics() {
@@ -136,7 +136,19 @@ final class DefaultCosmetics {
                         0xFFFFFF),
                 effect("effect_totem", "Second Wind", 500_000, 60, "minecraft:item.totem.use", 0x76FF03, 0xFFEA00),
                 effect("effect_dragon", "Dragon's Roar", 1_500_000, 85, "minecraft:entity.ender_dragon.growl",
-                        0xAA00FF, 0x212121));
+                        0xAA00FF, 0x212121),
+
+                chatColor("chat_sky", "Sky Text", 20, 0x9BD8FF),
+                chatColor("chat_mint", "Mint Text", 30, 0xA8F0C0),
+                chatColor("chat_peach", "Peach Text", 45, 0xFFB08A, 0xFFE08A),
+                chatColor("chat_blossom", "Blossom Text", 60, 0xFF9EC4, 0xD5B3FF),
+                chatColor("chat_aurora", "Aurora Text", 80, 0x7DF9FF, 0xB8FF8A),
+
+                plate("plate_amethyst", "Amethyst Plate", 40, 0x5A2FB0, 0xB48CFF),
+                plate("plate_ocean", "Ocean Plate", 50, 0x1F5F8B, 0x6DD5ED),
+                plate("plate_ember", "Ember Plate", 65, 0x8A3B14, 0xFFA64D),
+                plate("plate_emerald", "Emerald Plate", 80, 0x1E6B45, 0x5CF2A5),
+                plate("plate_royal", "Royal Plate", 95, 0x2A2438, 0xFFD700));
     }
 
     private static CosmeticDefinition title(String id, String title, long price, int requiredLevel,
@@ -155,6 +167,16 @@ final class DefaultCosmetics {
                                                Integer... stops) {
         return new CosmeticDefinition(id, CosmeticCategory.NAME_GRADIENT, name, price, requiredLevel, "",
                 List.of(stops), "");
+    }
+
+    private static CosmeticDefinition chatColor(String id, String name, int requiredLevel, Integer... colors) {
+        return new CosmeticDefinition(id, CosmeticCategory.CHAT_COLOR, name, 0, requiredLevel, "",
+                List.of(colors), "");
+    }
+
+    private static CosmeticDefinition plate(String id, String name, int requiredLevel, int fill, int border) {
+        return new CosmeticDefinition(id, CosmeticCategory.NAME_PLATE, name, 0, requiredLevel, "",
+                List.of(fill, border), "");
     }
 
     private static CosmeticDefinition trail(String id, String name, long price, int requiredLevel, String particle) {

@@ -51,11 +51,31 @@ public record CosmeticDefinition(String id, CosmeticCategory category, String di
                 Checks.resourceId(resourceId, "resourceId");
                 requireNoText(text);
             }
+            case CHAT_COLOR -> {
+                requireColors(colors, 1);
+                if (colors.size() > 2) {
+                    throw new IllegalArgumentException("a chat color takes 1 or 2 colors");
+                }
+                requireNoText(text);
+                requireNoResource(resourceId);
+            }
+            case NAME_PLATE -> {
+                if (colors.size() != 2) {
+                    throw new IllegalArgumentException("a name plate takes 2 colors: fill and border");
+                }
+                requireNoText(text);
+                requireNoResource(resourceId);
+            }
         }
     }
 
     public boolean forSale() {
         return price > 0;
+    }
+
+    /** Chat colors and name plates without a price are owned from requiredLevel on, however long ago it was passed. */
+    public boolean unlockedByLevel() {
+        return !forSale() && (category == CosmeticCategory.CHAT_COLOR || category == CosmeticCategory.NAME_PLATE);
     }
 
     private static void requireColors(List<Integer> colors, int min) {

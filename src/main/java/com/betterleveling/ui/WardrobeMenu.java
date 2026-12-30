@@ -32,6 +32,8 @@ final class WardrobeMenu extends ReadOnlyMenu {
     private static final int FIRST_ENTRY = MenuLayout.ROW;
     private static final int PER_PAGE = 4 * MenuLayout.ROW;
     private static final int FIRST_TOGGLE = 48;
+    private static final int CHAT_COLOR_TAB = 8;
+    private static final int NAME_PLATE_TAB = 47;
 
     private record PurchaseOffer(String cosmeticId, long price) {
     }
@@ -52,13 +54,27 @@ final class WardrobeMenu extends ReadOnlyMenu {
     }
 
     private void tabs() {
-        CosmeticCategory[] categories = CosmeticCategory.values();
-        for (int i = 0; i < categories.length; i++) {
-            CosmeticCategory tab = categories[i];
+        for (CosmeticCategory tab : CosmeticCategory.values()) {
             ItemStack icon = Icons.of(item(tab),
                     Icons.text(UiText.label(tab), tab == category ? Icons.YELLOW : Icons.WHITE), List.of());
-            button(i, tab == category ? Icons.glint(icon) : icon, () -> show(tab, 0));
+            button(tabSlot(tab), tab == category ? Icons.glint(icon) : icon, () -> show(tab, 0));
         }
+    }
+
+    /** Slots are read by Better-UI; an older one hides the two later tabs. */
+    static int tabSlot(CosmeticCategory category) {
+        return switch (category) {
+            case TITLE -> 0;
+            case BADGE -> 1;
+            case NAME_GRADIENT -> 2;
+            case TRAIL -> 3;
+            case JOIN_MESSAGE -> 4;
+            case LEAVE_MESSAGE -> 5;
+            case DEATH_MESSAGE -> 6;
+            case LEVEL_UP_EFFECT -> 7;
+            case CHAT_COLOR -> CHAT_COLOR_TAB;
+            case NAME_PLATE -> NAME_PLATE_TAB;
+        };
     }
 
     private void entries(PlayerSnapshot snapshot) {
@@ -125,13 +141,17 @@ final class WardrobeMenu extends ReadOnlyMenu {
                 .mapToInt(LevelMilestone::level)
                 .findFirst();
         milestone.ifPresent(level -> lore.add(Icons.text("Unlocked by reaching level " + level, Icons.AQUA)));
+        boolean byLevel = milestone.isEmpty() && definition.unlockedByLevel();
+        if (byLevel) {
+            lore.add(Icons.text("Unlocked by reaching level " + definition.requiredLevel(), Icons.AQUA));
+        }
         switch (state) {
             case PURCHASABLE -> lore.add(Icons.text(armed ? "Click again to confirm" : "Click to buy",
                     armed ? Icons.RED : Icons.YELLOW));
             case LEVEL_LOCKED -> lore.add(Icons.text("Requires level " + definition.requiredLevel(), Icons.RED));
             case ECONOMY_UNAVAILABLE -> lore.add(Icons.text("The economy is unavailable", Icons.RED));
             default -> {
-                if (milestone.isEmpty()) {
+                if (milestone.isEmpty() && !byLevel) {
                     lore.add(Icons.text("Not for sale", Icons.RED));
                 }
             }
@@ -158,6 +178,12 @@ final class WardrobeMenu extends ReadOnlyMenu {
                 colors.forEach(color -> swatches.append(Icons.text("█", color)));
                 yield List.of(sound, swatches);
             }
+            case CHAT_COLOR -> List.of(TextGradients.gradient("Good game, everyone", colors));
+            // Fill then border, read back by Better-UI to draw the preview.
+            case NAME_PLATE -> List.of(Component.empty()
+                    .append(Icons.text(name + " ", 0xFFFFFF))
+                    .append(Icons.text("█", colors.getFirst()))
+                    .append(Icons.text("█", colors.getLast())));
         };
     }
 
@@ -217,6 +243,8 @@ final class WardrobeMenu extends ReadOnlyMenu {
             case LEAVE_MESSAGE -> Items.DARK_OAK_DOOR;
             case DEATH_MESSAGE -> Items.SKELETON_SKULL;
             case LEVEL_UP_EFFECT -> Items.FIREWORK_ROCKET;
+            case CHAT_COLOR -> Items.WRITABLE_BOOK;
+            case NAME_PLATE -> Items.OAK_SIGN;
         };
     }
 }

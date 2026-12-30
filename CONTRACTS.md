@@ -326,17 +326,24 @@ public final class ConfiguredCosmeticCatalog implements core.cosmetic.CosmeticCa
 | TRAIL | "" | any (ignored) | particle id (`SimpleParticleType` only) |
 | JOIN/LEAVE/DEATH_MESSAGE | template containing `{player}` | optional first = color | "" |
 | LEVEL_UP_EFFECT | "" | firework colors (empty = no fireworks) | sound event id |
+| CHAT_COLOR | "" | 1 or 2 (blend over the message) | "" |
+| NAME_PLATE | "" | exactly 2: fill, border | "" |
 
 Ownership is always a `cosmetics_owned` row: `MILESTONE` (granted by reaching a milestone listing it), `PURCHASE`
 (price > 0, level ≥ `requiredLevel`) or `ADMIN`. `price == 0` means not for sale. `purchaseEligibility` checks in
 order UNKNOWN, ALREADY_OWNED, NOT_FOR_SALE, LEVEL_TOO_LOW, OK; `canEquip` = exists ∧ category matches ∧ owned.
+A CHAT_COLOR or NAME_PLATE entry with `price == 0` is unlocked by level: it gets a `MILESTONE` row at join and on
+level-up once level ≥ `requiredLevel`, also for players who passed that level before the entry existed.
 
-Default catalog (`CosmeticsConfig.defaults()`): every entry is either for sale or a default milestone reward, never both.
+Default catalog (`CosmeticsConfig.defaults()`): every entry is for sale, a default milestone reward or unlocked by level,
+never two of these.
 Released default ids are never removed, because players own them by id. A config file that has its own `catalog` or
 `milestones` list keeps it, so new defaults reach existing servers only when the owner edits the file.
 
 Presentation (`presentation.Presentation`, §11) renders: name tags/tab list, join/leave/death lines, level-up
-title/sound/fireworks, trails, ActionBar XP/coins aggregation and the challenge BossBar.
+title/sound/fireworks, trails, ActionBar XP/coins aggregation and the challenge BossBar. The chat color is applied to the
+message by the server; text that already has a color keeps it. A name plate is announced to Better-UI (NeoForge) by an
+empty sibling in the display name with insertion `betterleveling:plate:<fill hex>:<border hex>:<profile name>`.
 
 ## 8. Dailies — `com.betterleveling.daily` (daily lane)
 

@@ -1,6 +1,7 @@
 package com.betterleveling.service;
 
 import com.betterleveling.core.config.LevelMilestone;
+import com.betterleveling.core.cosmetic.CosmeticDefinition;
 import com.betterleveling.core.cosmetic.CosmeticSource;
 import com.betterleveling.core.cosmetic.Loadout;
 import com.betterleveling.core.cosmetic.OwnedCosmetic;
@@ -87,6 +88,7 @@ final class PlayerWork {
         }
         PlayerWork work = new PlayerWork(tx, rules, economy, today, record, false);
         work.announceState = true;
+        work.grantLevelUnlocks();
         return work;
     }
 
@@ -195,6 +197,17 @@ final class PlayerWork {
             }
             for (String id : m.cosmeticIds()) {
                 grantCosmetic(id, CosmeticSource.MILESTONE);
+            }
+        }
+        if (newLevel > oldLevel) {
+            grantLevelUnlocks();
+        }
+    }
+
+    private void grantLevelUnlocks() {
+        for (CosmeticDefinition definition : rules.cosmetics().all()) {
+            if (definition.unlockedByLevel() && definition.requiredLevel() <= record.level()) {
+                grantCosmetic(definition.id(), CosmeticSource.MILESTONE);
             }
         }
     }

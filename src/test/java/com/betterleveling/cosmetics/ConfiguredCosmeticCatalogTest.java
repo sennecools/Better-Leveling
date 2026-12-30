@@ -15,6 +15,7 @@ import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ConfiguredCosmeticCatalogTest {
@@ -76,11 +77,21 @@ class ConfiguredCosmeticCatalogTest {
                 CosmeticCategory.JOIN_MESSAGE, 14,
                 CosmeticCategory.LEAVE_MESSAGE, 14,
                 CosmeticCategory.DEATH_MESSAGE, 12,
-                CosmeticCategory.LEVEL_UP_EFFECT, 8);
+                CosmeticCategory.LEVEL_UP_EFFECT, 8,
+                CosmeticCategory.CHAT_COLOR, 5,
+                CosmeticCategory.NAME_PLATE, 5);
         for (CosmeticCategory category : CosmeticCategory.values()) {
             int size = DEFAULTS.byCategory(category).size();
             assertTrue(size >= minimum.get(category), category + " has only " + size);
         }
+    }
+
+    @Test
+    void chatColorsAndNamePlatesCheckTheirColorCount() {
+        assertThrows(IllegalArgumentException.class, () -> new CosmeticDefinition("chat", CosmeticCategory.CHAT_COLOR,
+                "Chat", 0, 1, "", List.of(1, 2, 3), ""));
+        assertThrows(IllegalArgumentException.class, () -> new CosmeticDefinition("plate", CosmeticCategory.NAME_PLATE,
+                "Plate", 0, 1, "", List.of(1), ""));
     }
 
     @Test
@@ -100,7 +111,7 @@ class ConfiguredCosmeticCatalogTest {
                 .flatMap(milestone -> milestone.cosmeticIds().stream())
                 .collect(Collectors.toSet());
         for (CosmeticDefinition def : DEFAULTS.all()) {
-            assertEquals(rewards.contains(def.id()), !def.forSale(), def.id());
+            assertEquals(rewards.contains(def.id()) || def.unlockedByLevel(), !def.forSale(), def.id());
         }
     }
 
@@ -117,6 +128,9 @@ class ConfiguredCosmeticCatalogTest {
                     .filter(CosmeticDefinition::forSale)
                     .sorted(Comparator.comparingLong(CosmeticDefinition::price))
                     .toList();
+            if (shop.isEmpty()) {
+                continue;
+            }
             assertEquals(1, shop.getFirst().requiredLevel(), category.name());
             assertTrue(shop.getFirst().price() <= 25_000, category.name());
             for (int i = 1; i < shop.size(); i++) {

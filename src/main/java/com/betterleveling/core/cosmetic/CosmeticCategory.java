@@ -9,5 +9,7 @@ public enum CosmeticCategory {
     JOIN_MESSAGE,
     LEAVE_MESSAGE,
     DEATH_MESSAGE,
-    LEVEL_UP_EFFECT
+    LEVEL_UP_EFFECT,
+    CHAT_COLOR,
+    NAME_PLATE
 }

@@ -31,6 +31,7 @@ import net.minecraft.world.level.GameRules;
 //? if neoforge {
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.event.ServerChatEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -38,6 +39,7 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 /*import com.betterleveling.runtime.BetterLevelingRuntime;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.message.v1.ServerMessageDecoratorEvent;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import java.util.function.Consumer;
 *///?}
@@ -161,6 +163,11 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
         }
     }
 
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void onChat(ServerChatEvent event) {
+        event.setMessage(chatText(event.getPlayer(), event.getMessage()));
+    }
+
     @SubscribeEvent
     public void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
@@ -200,6 +207,10 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
             }
         });
         ServerTickEvents.END_SERVER_TICK.register(server -> withFabric(currentRuntime, Presentation::serverTick));
+        ServerMessageDecoratorEvent.EVENT.register(ServerMessageDecoratorEvent.STYLING_PHASE, (sender, message) -> {
+            BetterLevelingRuntime runtime = currentRuntime.get();
+            return sender == null || runtime == null ? message : runtime.presentation().chatText(sender, message);
+        });
     }
 
     private static void withFabric(Supplier<BetterLevelingRuntime> currentRuntime, Consumer<Presentation> action) {
@@ -216,7 +227,23 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
         if (closed || session == null || session.view == null || !rules.get().config().presentation().nameTags()) {
             return existing;
         }
-        return decorate(player, session, existing);
+        Component decorated = decorate(player, session, existing);
+        return NameDecor.equipped(session.loadout, rules.get().cosmetics(), CosmeticCategory.NAME_PLATE)
+                .<Component>map(plate -> Component.empty()
+                        .append(ChatCosmetics.plateMarker(plate.colors(), profileName(player)))
+                        .append(decorated))
+                .orElse(decorated);
+    }
+
+    /** The message in the sender's equipped chat color. */
+    private Component chatText(ServerPlayer player, Component message) {
+        Session session = sessions.get(player.getUUID());
+        if (closed || session == null) {
+            return message;
+        }
+        return NameDecor.equipped(session.loadout, rules.get().cosmetics(), CosmeticCategory.CHAT_COLOR)
+                .map(color -> ChatCosmetics.tint(message, color.colors()))
+                .orElse(message);
     }
 
     /** Decorates the tab list name; a null existing means the client would show the plain profile name. */

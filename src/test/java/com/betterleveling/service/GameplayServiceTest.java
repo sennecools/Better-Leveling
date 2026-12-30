@@ -1,6 +1,9 @@
 package com.betterleveling.service;
 
+import com.betterleveling.core.config.CosmeticsConfig;
+import com.betterleveling.cosmetics.ConfiguredCosmeticCatalog;
 import com.betterleveling.core.cosmetic.CosmeticCategory;
+import com.betterleveling.core.cosmetic.CosmeticDefinition;
 import com.betterleveling.core.cosmetic.CosmeticSource;
 import com.betterleveling.core.cosmetic.CosmeticToggle;
 import com.betterleveling.core.cosmetic.OwnedCosmetic;
@@ -268,6 +271,30 @@ class GameplayServiceTest {
         assertEquals(TestClocks.TODAY.plusDays(1), today(service).day());
         assertEquals(0, ledger(service, XpSource.LOGIN));
         assertEquals(List.of(Feedback.DailyUpdated.class), feedback.all().stream().map(Object::getClass).toList());
+    }
+
+    @Test
+    void levelUnlocksAlsoReachPlayersAlreadyPastTheLevel() {
+        result(joined(ALL).adminSetLevel(P, 6));
+        RuleSet plates = new RuleSet(rules.config(), rules.progression(), new ConfiguredCosmeticCatalog(
+                new CosmeticsConfig(List.of(plate("plate_low", 5), plate("plate_high", 8)))), rules.dailies());
+        GameplayService service = new GameplayService(storage, Runnable::run, clock, plates,
+                new ServicePorts(coins, feedback, chunks, p -> List.copyOf(frontier), ALL));
+        service.start();
+        feedback.clear();
+        service.accept(new GameplayEvent.PlayerJoined(P, "Alex"));
+        service.accept(new GameplayEvent.PlayerJoined(P, "Alex"));
+        assertEquals(List.of("plate_low"), feedback.of(Feedback.CosmeticUnlocked.class).stream()
+                .map(Feedback.CosmeticUnlocked::cosmeticId).toList());
+
+        feedback.clear();
+        result(service.adminSetLevel(P, 8));
+        assertEquals(List.of("plate_high"), feedback.of(Feedback.CosmeticUnlocked.class).stream()
+                .map(Feedback.CosmeticUnlocked::cosmeticId).toList());
+    }
+
+    private static CosmeticDefinition plate(String id, int level) {
+        return new CosmeticDefinition(id, CosmeticCategory.NAME_PLATE, id, 0, level, "", List.of(1, 2), "");
     }
 
     @Test

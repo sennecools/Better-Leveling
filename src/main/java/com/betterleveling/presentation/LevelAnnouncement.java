@@ -94,7 +94,8 @@ final class LevelAnnouncement {
             case LEAVE_MESSAGE -> "Leave message";
             case DEATH_MESSAGE -> "Death message";
             case LEVEL_UP_EFFECT -> "Level effect";
-            default -> "Cosmetic";
+            case CHAT_COLOR -> "Chat color";
+            case NAME_PLATE -> "Name plate";
         };
     }
 }

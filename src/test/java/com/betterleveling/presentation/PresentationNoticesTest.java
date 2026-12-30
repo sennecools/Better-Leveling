@@ -4,6 +4,7 @@ package com.betterleveling.presentation;
 import com.betterleveling.api.PlayerProgressionView;
 import com.betterleveling.core.config.BetterLevelingConfig;
 import com.betterleveling.core.cosmetic.CosmeticCategory;
+import com.betterleveling.core.cosmetic.CosmeticDefinition;
 import com.betterleveling.core.cosmetic.CosmeticSource;
 import com.betterleveling.core.cosmetic.CosmeticToggle;
 import com.betterleveling.core.cosmetic.Loadout;
@@ -400,6 +401,16 @@ class PresentationNoticesTest {
         assertEquals(1, Drawing.SHOWN.size());
         assertTrue(Drawing.SHOWN.get(0).startsWith(
                 "level.popup {\"level\":7,\"unlocks\":[{\"label\":\"Join message\",\"name\":\"Herald\""));
+    }
+
+    @Test
+    void theNoticeNamesTheNewCategories() {
+        String json = LevelAnnouncement.json(40, List.of(
+                new CosmeticDefinition("chat", CosmeticCategory.CHAT_COLOR, "Sky Text", 0, 20, "", List.of(1), ""),
+                new CosmeticDefinition("plate", CosmeticCategory.NAME_PLATE, "Plate", 0, 40, "", List.of(1, 2), "")));
+
+        assertTrue(json.contains("\"label\":\"Chat color\""), json);
+        assertTrue(json.contains("\"label\":\"Name plate\""), json);
     }
 
     @Test

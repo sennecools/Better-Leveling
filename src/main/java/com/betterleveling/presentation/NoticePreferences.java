@@ -33,7 +33,8 @@ public final class NoticePreferences {
 
     public static final NoticePreferences BETTER_UI = new NoticePreferences("com.senne.betterui.Notices");
 
-    private record Api(MethodHandle wants, MethodHandle set) {
+    /** show is null in a Better-UI that cannot draw notices itself. */
+    private record Api(MethodHandle wants, MethodHandle set, MethodHandle show) {
     }
 
     // Null when Better-UI is missing or older than its notice settings.
@@ -96,6 +97,19 @@ public final class NoticePreferences {
         }
     }
 
+    /** Whether the player's own mod draws this notice; only ask when they want it. */
+    boolean show(ServerPlayer player, String kind, String json) {
+        if (api == null || api.show() == null) {
+            return false;
+        }
+        try {
+            return (boolean) api.show().invokeExact(player, kind, json);
+        } catch (Throwable failure) {
+            LOG.warn("Better-UI could not show a {} notice", kind, failure);
+            return false;
+        }
+    }
+
     boolean wants(ServerPlayer player, Loadout loadout, String kind) {
         boolean saved = saved(loadout, kind);
         if (api == null) {
@@ -128,6 +142,15 @@ public final class NoticePreferences {
         };
     }
 
+    private static MethodHandle findShow(MethodHandles.Lookup lookup, Class<?> notices) throws IllegalAccessException {
+        try {
+            return lookup.findStatic(notices, "show",
+                    MethodType.methodType(boolean.class, ServerPlayer.class, String.class, String.class));
+        } catch (NoSuchMethodException older) {
+            return null;
+        }
+    }
+
     private static Api find(String className) {
         try {
             Class<?> notices = Class.forName(className);
@@ -136,7 +159,8 @@ public final class NoticePreferences {
                     lookup.findStatic(notices, "wants",
                             MethodType.methodType(boolean.class, ServerPlayer.class, String.class, boolean.class)),
                     lookup.findStatic(notices, "set",
-                            MethodType.methodType(void.class, ServerPlayer.class, String.class, boolean.class)));
+                            MethodType.methodType(void.class, ServerPlayer.class, String.class, boolean.class)),
+                    findShow(lookup, notices));
         } catch (ClassNotFoundException absent) {
             return null;
         } catch (ReflectiveOperationException | LinkageError incompatible) {

@@ -1,15 +1,10 @@
 package com.betterleveling.presentation;
 
-import com.betterleveling.bridge.TextGradients;
 import com.betterleveling.core.cosmetic.CosmeticDefinition;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntList;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
-import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
-import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 //? if >=1.21.11 {
 /*import net.minecraft.resources.Identifier;
@@ -33,17 +28,10 @@ import java.util.function.Predicate;
 
 final class LevelUpEffects {
 
-    private static final Component TITLE = TextGradients.colored("Level Up!", 0xFFAA00);
     private static final String DEFAULT_SOUND = "minecraft:entity.player.levelup";
     private static final byte EXPLODE_FIREWORK_EVENT = 17;
 
     private LevelUpEffects() {
-    }
-
-    static void title(ServerPlayer player, Component subtitle) {
-        player.connection.send(new ClientboundSetTitlesAnimationPacket(10, 50, 20));
-        player.connection.send(new ClientboundSetSubtitleTextPacket(subtitle));
-        player.connection.send(new ClientboundSetTitleTextPacket(TITLE));
     }
 
     static void sound(ServerPlayer player, Optional<CosmeticDefinition> effect) {

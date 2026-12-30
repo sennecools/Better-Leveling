@@ -24,6 +24,7 @@ import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.game.ClientboundBossEventPacket;
+import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
@@ -55,8 +56,10 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // Publishes feedback for real server players and looks at what each of them gets.
 class PresentationNoticesTest {
@@ -77,6 +80,24 @@ class PresentationNoticesTest {
 
         public static void set(ServerPlayer player, String kind, boolean on) {
             CHOSEN.put(player.getUUID() + " " + kind, on);
+        }
+    }
+
+    // A Better-UI that draws notices itself.
+    public static final class Drawing {
+        private static final List<String> SHOWN = new ArrayList<>();
+
+        public static boolean wants(ServerPlayer player, String kind, boolean fallback) {
+            return Choices.wants(player, kind, fallback);
+        }
+
+        public static void set(ServerPlayer player, String kind, boolean on) {
+            Choices.set(player, kind, on);
+        }
+
+        public static boolean show(ServerPlayer player, String kind, String json) {
+            SHOWN.add(kind + " " + json);
+            return true;
         }
     }
 
@@ -133,6 +154,7 @@ class PresentationNoticesTest {
     @BeforeEach
     void setUp() {
         Choices.CHOSEN.clear();
+        Drawing.SHOWN.clear();
         SAW_FIREWORK.clear();
         alex = join("Alex");
         sam = join("Sam");
@@ -183,6 +205,10 @@ class PresentationNoticesTest {
         return received(client);
     }
 
+    private final List<String> popup = List.of("subtitle LEVEL UP", "title L", "Alex reached Level 5");
+    private final List<String> popupAndSound =
+            Stream.concat(popup.stream(), Stream.of(SELECTED_SOUND)).toList();
+
     private List<String> gain(Client client) {
         presentation.showGains(new ActionBarAggregator.Summary(client.id(), 25, 0, List.of()));
         return received(client);
@@ -221,7 +247,8 @@ class PresentationNoticesTest {
                 message = client.channel().readOutbound()) {
             switch (message) {
                 case ClientboundSystemChatPacket line -> notices.add(line.content().getString());
-                case ClientboundSetTitleTextPacket title -> notices.add("title");
+                case ClientboundSetTitleTextPacket title -> notices.add("title " + title.text().getString());
+                case ClientboundSetSubtitleTextPacket line -> notices.add("subtitle " + line.text().getString());
                 case ClientboundSoundPacket sound ->
                         notices.add("sound " + sound.getSound().value().getLocation().getPath());
                 case ClientboundBossEventPacket bar -> bar.dispatch(new ClientboundBossEventPacket.Handler() {
@@ -245,7 +272,7 @@ class PresentationNoticesTest {
 
     @Test
     void withoutAChoiceEverythingArrives() {
-        assertEquals(List.of("title", SELECTED_SOUND), levelUp(alex, MYTHIC));
+        assertEquals(popupAndSound, levelUp(alex, MYTHIC));
         assertEquals(Set.of(alex.id(), sam.id()), SAW_FIREWORK);
         assertEquals(List.of("+25 XP"), gain(alex));
         assertEquals(List.of("Cosmetic unlocked: Herald"), unlock(alex, CosmeticSource.MILESTONE));
@@ -264,12 +291,12 @@ class PresentationNoticesTest {
     @Test
     void effectsAreHiddenOnlyFromWhoeverSwitchedThemOff() {
         Choices.set(alex.player(), NoticePreferences.EFFECTS, false);
-        assertEquals(List.of("title"), levelUp(alex, MYTHIC));
+        assertEquals(popup, levelUp(alex, MYTHIC));
         assertEquals(Set.of(sam.id()), SAW_FIREWORK);
 
         Choices.set(alex.player(), NoticePreferences.EFFECTS, true);
         Choices.set(sam.player(), NoticePreferences.EFFECTS, false);
-        assertEquals(List.of("title", SELECTED_SOUND), levelUp(alex, MYTHIC));
+        assertEquals(popupAndSound, levelUp(alex, MYTHIC));
         assertEquals(Set.of(alex.id()), SAW_FIREWORK);
     }
 
@@ -288,7 +315,7 @@ class PresentationNoticesTest {
     void withoutBetterUiTheSavedSwitchesWorkAsBefore() {
         withoutBetterUi();
         state(sam, Loadout.EMPTY.withToggle(CosmeticToggle.LEVEL_UP_EFFECTS, false));
-        assertEquals(List.of("title", SELECTED_SOUND), levelUp(alex, MYTHIC));
+        assertEquals(popupAndSound, levelUp(alex, MYTHIC));
         assertEquals(Set.of(alex.id(), sam.id()), SAW_FIREWORK);
 
         Loadout off = MYTHIC.withToggle(CosmeticToggle.LEVEL_UP_EFFECTS, false)
@@ -342,6 +369,53 @@ class PresentationNoticesTest {
 
         Choices.set(alex.player(), NoticePreferences.CHALLENGE_BAR, false);
         assertEquals(List.of("bar off"), refresh(alex));
+    }
+
+    @Test
+    void theVanillaTitleTypesTheLevelAndNamesTheUnlock() {
+        presentation.publish(new Feedback.LevelUp(alex.id(), 4, 5, List.of()));
+        unlock(alex, CosmeticSource.MILESTONE);
+        state(alex, MYTHIC);
+
+        List<String> seen = new ArrayList<>(received(alex));
+        for (int tick = 0; tick < 20; tick++) {
+            seen.addAll(refresh(alex));
+        }
+        seen.removeIf(entry -> !entry.startsWith("title") && !entry.startsWith("subtitle"));
+
+        assertEquals(List.of("subtitle Join message unlocked: Herald", "title L", "title Le", "title Lev",
+                "title Leve", "title Level", "title Level ", "title Level 5"), seen);
+    }
+
+    @Test
+    void betterUiGetsOneNoticeForSeveralLevelUpsAndNoTitle() {
+        use(Drawing.class.getName());
+        presentation.publish(new Feedback.LevelUp(alex.id(), 4, 5, List.of()));
+        presentation.publish(new Feedback.LevelUp(alex.id(), 5, 7, List.of()));
+        unlock(alex, CosmeticSource.MILESTONE);
+        state(alex, Loadout.EMPTY);
+
+        assertEquals(List.of("Alex reached Level 7", "sound entity.player.levelup"), received(alex));
+        assertEquals(List.of(), received(sam));
+        assertEquals(1, Drawing.SHOWN.size());
+        assertTrue(Drawing.SHOWN.get(0).startsWith(
+                "level.popup {\"level\":7,\"unlocks\":[{\"label\":\"Join message\",\"name\":\"Herald\""));
+    }
+
+    @Test
+    void theSwitchesDecideWhatBetterUiGets() {
+        use(Drawing.class.getName());
+        Choices.set(alex.player(), NoticePreferences.UNLOCKS, false);
+        presentation.publish(new Feedback.LevelUp(alex.id(), 4, 5, List.of()));
+        unlock(alex, CosmeticSource.MILESTONE);
+        state(alex, Loadout.EMPTY);
+        assertEquals(List.of("level.popup {\"level\":5,\"unlocks\":[]}"), Drawing.SHOWN);
+        received(alex);
+
+        Drawing.SHOWN.clear();
+        Choices.set(alex.player(), NoticePreferences.POPUP, false);
+        assertEquals(List.of("sound entity.player.levelup"), levelUp(alex, Loadout.EMPTY));
+        assertEquals(List.of(), Drawing.SHOWN);
     }
 }
 //?}

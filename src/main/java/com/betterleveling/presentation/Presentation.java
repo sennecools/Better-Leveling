@@ -42,7 +42,9 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import java.util.function.Consumer;
 *///?}
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -62,6 +64,7 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
         private PlayerProgressionView view;
         private Loadout loadout = Loadout.EMPTY;
         private int pendingLevel;
+        private final List<CosmeticDefinition> pendingUnlocks = new ArrayList<>();
         private long joinedAt = NOT_JOINING;
     }
 
@@ -73,6 +76,7 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
     private final ActionBarAggregator actionBar = new ActionBarAggregator();
     private final ChallengeBoard challenges = new ChallengeBoard();
     private final TrailEmitter trails;
+    private final TypedTitles titles = new TypedTitles();
     private boolean closed;
 
     public Presentation(MinecraftServer server, Supplier<RuleSet> rules) {
@@ -94,6 +98,7 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
         actionBar.clear();
         challenges.clear();
         trails.clear();
+        titles.clear();
     }
 
     @Override
@@ -245,6 +250,7 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
         actionBar.drop(id);
         challenges.drop(id);
         trails.remove(id);
+        titles.drop(id);
         removeBar(id);
     }
 
@@ -273,6 +279,7 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
             refreshBars();
         }
         trails.tick(tick, current);
+        titles.tick(server);
     }
 
     private void stateChanged(ServerPlayer player, Feedback.PlayerStateChanged changed) {
@@ -295,6 +302,7 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
         if (session.pendingLevel > 0) {
             levelUp(player, session, session.pendingLevel);
             session.pendingLevel = 0;
+            session.pendingUnlocks.clear();
         }
         syncBar(player);
     }
@@ -303,9 +311,12 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
         RuleSet current = rules.get();
         PresentationConfig config = current.config().presentation();
         if (config.levelUpTitle() && wants(player, NoticePreferences.POPUP)) {
-            int starColor = current.progression().starTier(current.progression().star(level)).rgb();
-            LevelUpEffects.title(player,
-                    TextGradients.colored(current.progression().formattedStar(level), starColor));
+            List<CosmeticDefinition> unlocks = wants(player, NoticePreferences.UNLOCKS)
+                    ? session.pendingUnlocks : List.of();
+            if (!notices.show(player, NoticePreferences.POPUP, LevelAnnouncement.json(level, unlocks))) {
+                titles.start(player, level, LevelAnnouncement.subtitle(unlocks));
+            }
+            player.sendSystemMessage(LevelAnnouncement.chatLine(profileName(player), level));
         }
         Optional<CosmeticDefinition> effect =
                 NameDecor.equipped(session.loadout, current.cosmetics(), CosmeticCategory.LEVEL_UP_EFFECT);
@@ -379,6 +390,11 @@ public final class Presentation implements FeedbackSink, ChallengeTracker {
     }
 
     private void cosmeticUnlocked(ServerPlayer player, Feedback.CosmeticUnlocked unlocked) {
+        // Unlocks arrive between the level-up and the state change that shows it.
+        Session session = session(player.getUUID());
+        if (session.pendingLevel > 0 && unlocked.source() == CosmeticSource.MILESTONE) {
+            rules.get().cosmetics().find(unlocked.cosmeticId()).ifPresent(session.pendingUnlocks::add);
+        }
         // A purchase or a gift from staff is always confirmed.
         if (unlocked.source() == CosmeticSource.MILESTONE && !wants(player, NoticePreferences.UNLOCKS)) {
             return;
